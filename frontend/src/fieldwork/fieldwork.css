@@ -326,8 +326,15 @@
 }
 .fw-materials li button { flex: none; }
 .fw-materials li:last-child { padding-bottom: 0; }
+.fw-materials li .fw-badge { margin-inline-start: 8px; }
 .fw-card-title { margin-bottom: 9px; }
 .fw-review-candidate { border-color: #b6ccad; }
+.fw-review-snapshot { max-width: 760px; }
+.fw-review-summary { margin-bottom: 16px; }
+.fw-review-summary ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.fw-review-summary li { border-top: 1px solid var(--fw-line); padding-top: 8px; overflow-wrap: anywhere; }
+.fw-review-summary li p { margin-top: 6px; font-size: 13px; }
+.fw-review-summary li b { display: block; color: var(--fw-muted); font-size: 12px; }
 .fw-review-controls, .fw-feedback { padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--fw-line); }
 .fw-history, .fw-stage-action { margin-top: 16px; }
 .fw-phase-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; }
@@ -401,6 +408,7 @@
   .fw-phase-strip li { gap: 3px; font-size: 10px; }
   .fw-phase-strip ol { gap: 3px; }
   .fw-grid { grid-template-columns: minmax(0, 1fr); gap: 17px; }
+  .fw-review-summary ul { grid-template-columns: minmax(0, 1fr); }
   .fw-padded { padding: 14px; }
   .fw-items li { padding-inline: 10px; gap: 8px; }
   .fw-drawer { right: 8px; bottom: 8px; width: calc(100% - 16px); padding: 14px; }

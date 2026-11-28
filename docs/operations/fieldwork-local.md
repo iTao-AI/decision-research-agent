@@ -54,6 +54,26 @@ the affected plan and the latest delivery for review. The previous confirmed
 snapshot and HTML remain available with their original content and fingerprints.
 The field investigation still shows independently supported work that can continue.
 
+### Resume the same project after a new reply
+
+1. In a fresh replay, submit and analyze the PDF from
+   `examples/fieldwork/C/` as **客户 IT 收件回执**. Accept the follow-up plan,
+   download the V2 brief from **交付成果**, and close the browser session.
+2. Open **项目现场** again with the same service state. **行动队列** puts work
+   that can continue first, then shows what still needs a reply and who owns
+   each item. Find the two separate permissions and the interview that can
+   continue while waiting.
+3. Upload the A PDF as new material named **客户 IT 补充回函**. The inbox
+   highlights this upload and identifies the version still confirmed. Analyze
+   the highlighted row. In **阶段评审**, **本次建议的变化** compares the previous
+   and proposed actions by area. Open the frozen quotation for the changed
+   demo arrangement before deciding. Returning the proposal preserves V2.
+4. Accept the new arrangement and reopen **项目现场**. Preparing the
+   anonymized demo samples can now proceed, live access still needs a reply,
+   and the interview continues during site investigation. In **交付成果**,
+   open **查看 V2 安排与依据** to read the historical snapshot and its C
+   quotation. The original V2 downloads remain available.
+
 ## Use a real MKE library
 
 Use the independently installed MKE CLI compatible with the v1 catalog,

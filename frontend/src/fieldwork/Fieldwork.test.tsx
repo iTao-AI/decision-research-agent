@@ -43,10 +43,19 @@ const initial = {
 
 afterEach(() => vi.unstubAllGlobals());
 
+function mockUploadDigest(text: string) {
+  vi.stubGlobal("crypto", { subtle: { digest: async (algorithm: string, bytes: ArrayBuffer) => {
+    expect(algorithm).toBe("SHA-256");
+    expect(new TextDecoder().decode(bytes)).toBe(text);
+    return new Uint8Array(32).fill(42).buffer;
+  } } });
+  return "2a".repeat(32);
+}
+
 test("reads a PDF change through analysis, evidence, stale review reconciliation and a registered export", async () => {
   const file = new File(["%PDF-"], "reply.pdf", { type: "application/pdf" });
   const material = {
-    id: "mat-1", title: "客户 IT 回函", sha256: "pdf-digest", active: true,
+    id: "mat-1", title: "客户 IT 回函", sha256: mockUploadDigest("%PDF-"), active: true,
     source_id: source.source_id, publication_id: source.publication_id, revision: 3, producer_run_id: "ingest-1",
   };
   let project = { ...initial } as Omit<typeof initial, "proposal" | "materials" | "deliverables"> & {
@@ -96,12 +105,17 @@ test("reads a PDF change through analysis, evidence, stale review reconciliation
   await user.type(screen.getByLabelText("资料名称"), "客户 IT 回函");
   await user.upload(screen.getByLabelText("PDF 文件"), file);
   await user.click(screen.getByRole("button", { name: "上传 PDF" }));
-  await user.click(await screen.findByRole("button", { name: "分析材料" }));
+  const registered = await screen.findByText("本次登记");
+  const registeredRow = within(registered.closest("li")!);
+  expect(registeredRow.getByText("客户 IT 回函")).toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("已确认安排仍为 V1");
+  await user.click(registeredRow.getByRole("button", { name: "分析材料" }));
 
   const review = await screen.findByRole("heading", { name: "阶段评审" });
   expect(review).toBeInTheDocument();
   expect(screen.getByText("先备妥脱敏样本")).toBeInTheDocument();
-  const cite = screen.getByRole("button", { name: "查看依据：客户 IT 回函" });
+  const cite = within(screen.getByRole("region", { name: "本次建议的变化" }))
+    .getByRole("button", { name: "查看依据：客户 IT 回函" });
   await user.click(cite);
   const evidence = screen.getByRole("region", { name: "冻结原句" });
   expect(within(evidence).getByText(source.text)).toBeInTheDocument();
@@ -127,6 +141,22 @@ test("reads a PDF change through analysis, evidence, stale review reconciliation
   expect(await screen.findByRole("link", { name: "打开 HTML" })).toHaveAttribute("href", api + "/exports/1.html");
   expect(screen.getByRole("link", { name: "下载 Markdown" })).toHaveAttribute("href", api + "/exports/1.md");
   expect(requests.filter((url) => url === api)).toHaveLength(initialReads + 2);
+});
+
+test("does not highlight a same-title replacement when a retired PDF is submitted again", async () => {
+  const retired = { id: "retired", title: source.title, sha256: mockUploadDigest("%PDF-first"), active: false };
+  const replacement = { ...retired, id: "replacement", sha256: "3b".repeat(32), active: true };
+  vi.stubGlobal("fetch", async (url: string) => Response.json(url.startsWith(api + "/materials?")
+    ? { ...initial, materials: [replacement, retired] } : { ...initial, materials: [retired] }));
+  render(<Fieldwork />);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "变更收件箱" }));
+  await user.type(screen.getByLabelText("资料名称"), source.title);
+  await user.upload(screen.getByLabelText("PDF 文件"), new File(["%PDF-first"], "old.pdf", { type: "application/pdf" }));
+  await user.click(screen.getByRole("button", { name: "上传 PDF" }));
+  await waitFor(() => expect(screen.getByLabelText("资料名称")).toHaveValue(""));
+  expect(screen.getByRole("button", { name: "分析材料" })).toBeEnabled();
+  expect(screen.queryByText("本次登记")).not.toBeInTheDocument();
 });
 
 test("flags only confirmed actions that rely on replaced material and restores the interrupted upload selection", async () => {
@@ -295,4 +325,77 @@ test("marks only changed authorization work for review after a new document is a
   };
   await user.click(screen.getByRole("button", { name: "重新读取交付成果" }));
   expect(await screen.findByText("待评审建议涉及相关安排，适用性待复核。")).toBeInTheDocument();
+
+  data = {
+    ...current, materials: [{ id: "mat-1", active: false }, { id: "mat-2", active: true }],
+    proposal: { ...newProposal, items: [{ ...demo, evidence_ids: ["ev-2"] }, waiting, interview] },
+  };
+  await user.click(screen.getByRole("button", { name: "重新读取交付成果" }));
+  expect(await screen.findByText("部分依据已替代，相关安排待复核。")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "阶段评审" }));
+  const changes = within(screen.getByRole("region", { name: "本次建议的变化" }));
+  const changedBasis = within(changes.getAllByRole("listitem")[0]);
+  expect(changedBasis.getByText("已确认安排的依据已替代，需核对本次原文。")).toBeInTheDocument();
+  expect(changedBasis.getByRole("button", { name: "查看依据：补充回函" })).toBeInTheDocument();
+});
+
+test("resumes actionable confirmed work, previews changes by area and opens the old plan from its delivery", async () => {
+  const oldSource = { ...source, id: "ev-c", material_id: "mat-c", title: "客户 IT 收件回执", text: "只确认收件，仍需审批。" };
+  const demo = proposal.items[0];
+  const oldDemo = {
+    ...demo, action: "核实周三演示的数据权限", owner: "客户 IT", state: "waiting",
+    question: "是否允许使用脱敏样本？", evidence_ids: [oldSource.id],
+  };
+  const live = { ...oldDemo, area: "live_access", action: "跟进实时接口授权", question: "审批条件和时间是什么？" };
+  const interview = { ...demo, area: "interview", action: "继续值班主管访谈", priority: "normal" };
+  const archived = {
+    ...proposal, id: "proposal-c", material_id: "mat-c", status: "accepted",
+    headline: "样本授权和实时接口审批分别跟进", evidence: [oldSource], items: [oldDemo, live, interview],
+  };
+  const candidate = { ...proposal, items: [demo, { ...live, evidence_ids: [source.id] }, interview] };
+  const project = {
+    ...initial, confirmed: { ...archived, version: 2, proposal_id: archived.id }, proposal: candidate,
+  };
+  const requests: string[] = [];
+  vi.stubGlobal("fetch", async (url: string) => {
+    requests.push(url);
+    if (url === api + "/history") return Response.json({
+      confirmed: [{ version: 2, headline: archived.headline, proposal_id: archived.id }],
+      proposals: [candidate, archived],
+    });
+    if (url === api + "/proposals/proposal-c") return Response.json(archived);
+    if (url === api) return Response.json(project);
+    throw new Error(`Unexpected request ${url}`);
+  });
+
+  render(<Fieldwork />);
+  const user = userEvent.setup();
+  const nav = screen.getByRole("navigation", { name: "工作台导航" });
+  const queue = (await screen.findByRole("heading", { name: "行动队列" })).closest("section")!;
+  const [first, second, third] = within(queue).getAllByRole("listitem");
+  expect(first).toHaveTextContent(interview.action);
+  expect(second).toHaveTextContent(oldDemo.question);
+  expect(third).toHaveTextContent(live.question);
+
+  await user.click(within(nav).getByRole("button", { name: "阶段评审" }));
+  const summary = within(screen.getByRole("region", { name: "本次建议的变化" }));
+  const [demoChange, liveChange, interviewChange] = summary.getAllByRole("listitem");
+  expect(demoChange).toHaveTextContent(`V2 确认时待确认 · ${oldDemo.action} · ${oldDemo.owner}`);
+  expect(demoChange).toHaveTextContent(`采纳后可继续 · ${demo.action} · ${demo.owner}`);
+  expect(liveChange).toHaveTextContent(`维持待确认 · ${live.action} · ${live.owner}`);
+  expect(interviewChange).toHaveTextContent(`维持可继续 · ${interview.action}`);
+  await user.click(summary.getByRole("button", { name: "查看依据：客户 IT 回函" }));
+  expect(within(screen.getByRole("region", { name: "冻结原句" })).getByText(source.text)).toBeInTheDocument();
+  await user.keyboard("{Escape}");
+  expect(screen.getByRole("button", { name: "采纳整份建议" })).toBeInTheDocument();
+
+  await user.click(within(nav).getByRole("button", { name: "交付成果" }));
+  const viewPlan = await screen.findByRole("button", { name: "查看 V2 安排与依据" });
+  await user.click(viewPlan);
+  expect(await screen.findByText("V2 确认快照")).toBeInTheDocument();
+  expect(screen.queryByText("V2 已确认", { exact: true })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "采纳整份建议" })).not.toBeInTheDocument();
+  await user.click(screen.getAllByRole("button", { name: "查看依据：客户 IT 收件回执" }).at(-1)!);
+  expect(within(screen.getByRole("region", { name: "冻结原句" })).getByText(oldSource.text)).toBeInTheDocument();
+  expect(requests).toContain(api + "/proposals/proposal-c");
 });

@@ -96,7 +96,7 @@ class Walkthrough:
         ids = [snapshot.get("correspondence_id"), snapshot.get("work_order_id")]
         samples = review.get("samples", [])
         if (
-            review.get("demo_use") != "customer" or not review.get("demo_scope")
+            review.get("demo_use") != "customer" or review.get("prose_basis") is not True or not review.get("demo_scope")
             or not review.get("demo_approved_at") or None in ids
             or len(samples) != 2
             or any(not _CODE.fullmatch(pair["sample_id"]) or not _CODE.fullmatch(pair["evidence_code"]) for pair in samples)
@@ -138,6 +138,7 @@ class Walkthrough:
         return (self.store.materials_fingerprint(db) == row["materials_fingerprint"]
                 and [snapshot.get("correspondence_id"), snapshot.get("work_order_id")] == _loaded(row, "material_ids")
                 and review.get("demo_use") == "customer"
+                and review.get("prose_basis") is True
                 and review.get("samples") == _loaded(row, "expected_samples")
                 and not self.store.intake_pending(db))
 
@@ -177,21 +178,28 @@ class Walkthrough:
             raise _conflict("target_changed", "当前测试表与已授权目标不同，请恢复原目标后再查询。")
         return self.adapter
 
+    def _check_target(self, adapter, target):
+        self.checked_target = None
+        try:
+            result = adapter.preflight()
+            if result.get("ok") is not True:
+                raise BitableError("response_invalid")
+            if result.get("target_key") != target or adapter.target_key != target:
+                raise BitableError("target_changed", request_id=result.get("request_id", ""))
+            self.check = {"ok": True, "request_id": result.get("request_id")}
+            self.checked_target = target
+        except BitableError as error:
+            self.check = {"ok": False, **_receipt(error)}
+
     def preflight(self):
         with self.service._exclusive("decisions"):
             adapter = self._provider()
-            self.checked_target = None
-            try:
-                result = adapter.preflight()
-                self.check = {"ok": True, "request_id": result.get("request_id")}
-                self.checked_target = adapter.target_key
-            except BitableError as error:
-                self.check = {"ok": False, **_receipt(error)}
+            self._check_target(adapter, adapter.target_key)
             return self.view()
 
     def authorize(self, preview_id):
         with self.service._exclusive("decisions"):
-            with self.store.connect(write=True) as db:
+            with self.store.connect() as db:
                 existing = self._row(db)
                 adapter = self._provider(existing)
                 if existing is not None:
@@ -204,13 +212,20 @@ class Walkthrough:
                     raise _conflict("preview_changed", "对客授权、确认版本或外发内容有变化。请先核对当前依据。")
                 if self.checked_target != adapter.target_key:
                     raise _conflict("preflight_required", "请先核对专用测试表的字段权限和合成校验行。")
+            # Hold the project decision lock through recheck and create, without
+            # holding a SQLite transaction over the provider read. The provider
+            # can still change its table between these two requests.
+            self._check_target(adapter, preview["target_key"])
+            if not self.check["ok"]:
+                raise _conflict(self.check["problem"], "专用测试表复验失败。请修正后重新预检，再授权外发。")
+            with self.store.connect(write=True) as db:
                 fields, token = preview["fields"], str(uuid4())
                 db.execute(
                     """INSERT INTO walkthrough_action (
                         singleton, action_id, client_token, preview_id, target_key, basis_revision, version,
                         material_ids, materials_fingerprint, fields, expected_samples, state, create_receipt
                     ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unknown', ?)""",
-                    (fields["动作ID"], token, preview_id, adapter.target_key, basis["revision"], basis["version"],
+                    (fields["动作ID"], token, preview_id, preview["target_key"], basis["revision"], basis["version"],
                      json_text(basis["material_ids"]), basis["materials_fingerprint"], json_text(fields),
                      json_text(basis["expected_samples"]), json_text({"problem": "response_unconfirmed"})),
                 )

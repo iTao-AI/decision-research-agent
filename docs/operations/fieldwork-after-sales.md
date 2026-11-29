@@ -7,17 +7,22 @@
 从同时含本轮代码和现有 Fieldwork 的 checkout 启动。准备 Python 3.11、前端锁文件支持的 Node.js、独立 MKE CLI。MKE 源码版本应支持按 Source/Publication 检索、PDF 页浏览和 Evidence 精确读回。已用 MKE `3b9c8da7484f8bac65c2a07898d9c97ef015dab7` 验证。安装使用项目锁定版本。
 
 ```sh
-python3.11 -m venv .venv
+dra_python="$(command -v python3.11 || uv python find --offline 3.11)"
+"$dra_python" --version
+"$dra_python" -m venv .venv
 . .venv/bin/activate
 pip install --no-deps -r constraints.txt
 npm --prefix frontend ci
 npm --prefix frontend run build
-export FIELDWORK_MKE=/path/to/mke
+export FIELDWORK_MKE=/absolute/path/to/multimodal-knowledge-engine/.venv/bin/mke
+test -x "$FIELDWORK_MKE" && "$FIELDWORK_MKE" --help
 fieldwork_state="$(mktemp -d)"
 "$FIELDWORK_MKE" --db "$fieldwork_state/mke-health.sqlite3" sources list --json
 PYTHON_DOTENV_DISABLED=1 python -m fieldwork.web --root "$fieldwork_state" \
   --mode mke-replay --mke "$FIELDWORK_MKE" --port 7207
 ```
+
+若 MKE 已在 PATH，先用 `command -v mke` 取得路径，或从独立 MKE checkout 检查 `.venv/bin/mke`，再将绝对路径填入上面的变量。Python 已装在其他位置时，也可把 `dra_python` 直接设为该可执行文件的绝对路径，先确认它报告 Python 3.11。
 
 MKE 的独立检查应返回成功且新库无来源。另开终端检查 DRA，再用浏览器打开项目。MKE 探测使用单独库，项目资料会进入应用自己的库。
 
@@ -27,7 +32,11 @@ curl --fail --silent http://127.0.0.1:7207/api/fieldwork/projects/northstar/heal
 
 [DRA Fieldwork](http://127.0.0.1:7207/fieldwork) 应显示 `MKE 实读 · 受控分析`。此处真实写入本地工作台与 MKE 库，分析器依据 PDF 的结构台账字段重放。联网模型模式需另配置模型和用量，见 [Fieldwork 本地运维](fieldwork-local.md)。飞书开关默认关闭。
 
+真实模型入口读取当前回函与工单的正文，回放字段留在本地原文账本。系统只在正文能明确对应批准人与时点、对客用途、适用范围和两份样本时提供外发预览。签认、处理、全范围复测、关键遗留和关单流水各按正文核对。表达不清或有冲突时，按页面的核实对象和事项补材料。此前已确认的快照仍可查，首次外发需用当前资料重新分析和采纳。
+
 ## 由操作者配置专用测试表
+
+真人联调开放后，由操作者本人进行本节的鉴权、读写和排障。之前可用文末本地模拟表练习。
 
 建一张新的飞书多维表格测试表。文本字段设为 `动作ID`、`任务标题`、`负责人角色`、`确认版本`、`用途`、`样本甲`、`样本甲依据`、`样本乙`、`样本乙依据`。将 `任务状态` 设为单选，加入 `待准备` 和 `已完成`。负责人是角色文本，使用本案例的匿名数据。先手工加一条已知合成行，把动作 ID 填为 `FW-HEALTH-V1`，任务标题为 `Fieldwork 合成校验行`。预检查这一行和字段模式。
 
@@ -58,6 +67,8 @@ PYTHON_DOTENV_DISABLED=1 python -m fieldwork.web --root "$fieldwork_state" \
 5. **4:00–5:00** 复盘一次本人完成的可逆故障。可以在实际专用表预检前暂时用一份隔离配置填入该表的错写 table ID，观察失败类别、没有写意图，恢复正确配置再预检。若真实故障是表权限欠缺，通过已知合成行查字段、行权限与应用版本，修好后重试只读预检。保存失败和恢复各一条脱敏记录。
 
 外发回执不明、查询空、多条结果、字段不符或权限错误时，工作台保留原动作，使用「独立读回任务」查同一 ID。外部故障或延迟都不触发第二条。成功读取无行也不能证明先前未执行。目标指纹变化时恢复最初授权的配置，再查已保存任务。存在关键遗留或签认权限疑点时继续查相应责任方，人工采纳或飞书打勾均不能消除这些条件。
+
+首次授权会再次只读核对固定测试表、状态选项和合成校验行。复验失败时不新增意图或记录，修正后重新做只读预检。飞书仍可在复验完成后、创建请求送达前改表。本地会保留这次写入意图和实际回执，如结果不明则独立读回。
 
 ## 可先演练回执丢失
 

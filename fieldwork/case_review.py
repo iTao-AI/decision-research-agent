@@ -3,6 +3,8 @@
 import re
 from datetime import datetime
 
+from .case_prose import _clauses, closure_proof, demo_proof, natural_body, signoff_proof, work_proof
+
 
 _FACT_LINE = re.compile(r"\[FW:([a-z][a-z0-9_]*)=([^\]\r\n]*)\]")
 _CODE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")
@@ -156,15 +158,15 @@ def _index_pairs(record):
     ]
 
 
-def _has_sample_pairs(samples, rows):
-    record, _ = _fact_record(rows)
+def _has_sample_pairs(samples, rows, *, fixture=False):
+    record, _ = _fact_record(rows) if fixture else ({}, [])
     indexed = _index_pairs(record)
     if any(any(pair.values()) for pair in indexed):
         return all(pair in indexed for pair in samples)
 
     # For prose, require a distinct clause pairing one cited sample and one code.
     # Co-occurrence anywhere on a page could silently swap two valid code values.
-    clauses = [clause for row in rows for clause in re.split(r"[\n，；。;]", row["text"])]
+    clauses = [clause for row in rows for clause in re.split(r"[\n，；。;]", natural_body(row["text"]))]
     for pair in samples:
         other = next(item for item in samples if item != pair)
         matching_clauses = [
@@ -177,7 +179,7 @@ def _has_sample_pairs(samples, rows):
     return True
 
 
-def validate_case_review(review, evidence, correspondence_id, work_order_id):
+def validate_case_review(review, evidence, correspondence_id, work_order_id, *, fixture=False, complete=True):
     letters, orders = paired_sources(evidence, correspondence_id, work_order_id)
     _keys(review, (
         "determination", "reason", "next_owner", "next_check", "evidence_ids", "signoff",
@@ -222,7 +224,7 @@ def validate_case_review(review, evidence, correspondence_id, work_order_id):
     demo_scope, demo_at, demo_authority = (
         _clean(review[key]) for key in ("demo_scope", "demo_approved_at", "demo_authority")
     )
-    letter_facts, _ = _fact_record(letters)
+    letter_facts, _ = _fact_record(letters) if fixture else ({}, [])
     if demo_use == "customer" and (
         not demo_scope or not demo_authority or _date(demo_at) is None
         or not work["order_ref"] or signoff["order_ref"] != work["order_ref"]
@@ -237,17 +239,18 @@ def validate_case_review(review, evidence, correspondence_id, work_order_id):
     cited_orders = [row for row in orders if row["id"] in work["evidence_ids"]]
     cited_demo = [row for row in letters if row["id"] in demo_references]
     if (demo_ids and (demo_use != "customer" or any(declared_ids) and sorted(declared_ids) != demo_ids)
-            or any(not any(_has_code(code, row["text"]) for row in cited_demo) for code in demo_ids)
+            or any(not any(_has_code(code, row["text"] if fixture else natural_body(row["text"]))
+                           for row in cited_demo) for code in demo_ids)
             or samples and (
                 [pair["sample_id"] for pair in samples] != demo_ids
-                or not _has_sample_pairs(samples, cited_orders)
+                or not _has_sample_pairs(samples, cited_orders, fixture=fixture)
             )):
         raise ValueError("case_review_invalid_samples")
 
     for key in ("reason", "next_owner", "next_check"):
         _clean(review[key], required=True)
     reason, owner, next_check = _follow_up(check, signoff, work)
-    return {
+    result = {
         "determination": determination,
         "reason": reason,
         "next_owner": owner,
@@ -263,6 +266,54 @@ def validate_case_review(review, evidence, correspondence_id, work_order_id):
         "demo_sample_ids": demo_ids,
         "samples": samples,
     }
+    if fixture:
+        return result
+    return bind_case_prose(result, letters, orders, complete)
+
+
+def bind_case_prose(review, letters, orders, complete=True):
+    signoff, work = review["signoff"], review["work_order"]
+    letter_body, work_body = _clauses(letters), _clauses(orders)
+    work_rows = [row for row in orders if row["id"] in work["evidence_ids"]]
+    work_cited = _clauses(work_rows)
+    closure_supported = work["closure_state"] == "recorded" and complete and closure_proof(work, work_cited)
+    if work["closure_state"] == "recorded" and not closure_supported:
+        work.update(closure_state="unknown", closed_event="", closed_actor="", closed_at="")
+    scope = ""
+    if complete and review["demo_use"] == "customer" and review["samples"] and _has_sample_pairs(review["samples"], work_rows):
+        demo_cited = _clauses([row for row in letters if row["id"] in review["demo_evidence_ids"]])
+        scope = demo_proof(review, demo_cited, letter_body)
+    if not scope and review["demo_use"] == "customer":
+        review.update(demo_use="pending", demo_scope="", demo_approved_at="", demo_authority="",
+                      demo_sample_ids=[], samples=[])
+    elif scope:
+        review["demo_scope"] = scope
+
+    if signoff["kind"] in {"batch", "final"}:
+        signoff_cited = _clauses([row for row in letters if row["id"] in signoff["evidence_ids"]])
+        if not complete or not signoff_proof(signoff, signoff_cited, letter_body):
+            signoff.update(kind="none", actor="", role="", scope="", at="", authority_basis="")
+            review.update(determination="authority_unknown", reason="本次正文尚不足以核实签认、授权人、时间及适用范围。",
+                          next_owner=signoff["authority_owner"] if signoff["authority_owner"] and any(
+                              signoff["authority_owner"].replace(" ", "") in part for part in letter_body) else "客户授权负责人",
+                          next_check="核对同一工单的签认原件、委托授权、签认时点和覆盖范围。")
+        elif review["determination"] in {"closable", "closed"}:
+            gap = work_proof(work, work_cited, work_body, signoff["at"])
+            if not gap and review["determination"] == "closed" and not closure_supported:
+                gap = "closure"
+            if gap:
+                if gap == "critical":
+                    work.update(critical_open="unknown", critical_detail="")
+                elif gap == "verification":
+                    work.update(verification_state="unknown")
+                elif gap == "handling":
+                    work.update(handling_state="unknown")
+                reason, owner, check = _follow_up(gap, signoff, work)
+                if gap == "signoff":
+                    reason = "有复测或处理更新，原签认未能覆盖更新后的结果。"
+                review.update(determination="blocked", reason=reason, next_owner=owner, next_check=check)
+    review["prose_basis"] = bool(scope)
+    return review
 
 
 def _fact_record(rows):
@@ -387,7 +438,7 @@ def replay_case_review(evidence, correspondence_id, work_order_id):
         "demo_evidence_ids": letter_refs,
         "demo_sample_ids": demo_ids,
         "samples": samples,
-    }, evidence, correspondence_id, work_order_id)
+    }, evidence, correspondence_id, work_order_id, fixture=True)
 
 
 def prepared_pair_matches(project, samples):

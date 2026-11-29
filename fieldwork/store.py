@@ -280,7 +280,8 @@ class FieldworkStore:
         review = confirmed.get("case_review", {})
         if (row is None or json.loads(row["material_ids"]) != [letter_id, work_order_id]
                 or confirmed.get("correspondence_id") != letter_id or confirmed.get("work_order_id") != work_order_id
-                or review.get("demo_use") != "customer" or review.get("samples") != json.loads(row["expected_samples"])
+                or review.get("demo_use") != "customer" or review.get("prose_basis") is not True
+                or review.get("samples") != json.loads(row["expected_samples"])
                 or row["materials_fingerprint"] != FieldworkStore.materials_fingerprint(db)):
             return []
         return json.loads(row["expected_samples"])

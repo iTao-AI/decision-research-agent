@@ -165,6 +165,8 @@ def test_model_selects_two_current_source_roles_without_local_paths_or_stale_ref
     assert [item["role"] for item in data["evidence"]] == ["work_order", "correspondence", "prior_project_record"]
     assert data["prepared_samples"] == project["prepared_samples"]
     assert data["sample_prepared"] is False
+    assert "[FW:" not in json.dumps(data)
+    assert "原件中的业务记录。" in data["evidence"][0]["text"]
     assert "old-ref" not in json.dumps(data)
     assert "/local/" not in json.dumps(data)
 
@@ -182,7 +184,7 @@ def test_paired_model_keeps_normal_provider_limits_and_uses_paired_prompt():
 
     model = DeepSeekAnalysis("fake-key", transport=httpx.MockTransport(reply))
     result = model(PROJECT, _evidence())
-    assert result["usage"]["prompt_version"] == "fieldwork-case-review-v1"
+    assert result["usage"]["prompt_version"] == "fieldwork-case-review-v2"
     assert seen[0]["thinking"] == {"type": "disabled"}
     assert seen[0]["max_tokens"] == 1600
     assert "closure_state" in seen[0]["messages"][0]["content"]
@@ -197,7 +199,7 @@ def test_validator_rejects_missing_and_misattributed_refs_and_unearned_status():
 
     evidence = _evidence()
     valid = ReplayAnalysis()(PROJECT, evidence)["case_review"]
-    assert validate_case_review(valid, evidence, "letter", "job") == valid
+    assert validate_case_review(valid, evidence, "letter", "job", fixture=True) == valid
     bad_reviews = [
         {**valid, "determination": "closed"},
         {**valid, "demo_evidence_ids": ["work-ref"]},
@@ -210,7 +212,7 @@ def test_validator_rejects_missing_and_misattributed_refs_and_unearned_status():
     ]
     for review in bad_reviews:
         with pytest.raises(ValueError, match="case_review_"):
-            validate_case_review(review, evidence, "letter", "job")
+            validate_case_review(review, evidence, "letter", "job", fixture=True)
 
 
 def test_model_cannot_swap_the_two_existing_sample_evidence_codes():
@@ -221,7 +223,7 @@ def test_model_cannot_swap_the_two_existing_sample_evidence_codes():
     first, second = review["samples"]
     swapped = [{**first, "evidence_code": second["evidence_code"]}, {**second, "evidence_code": first["evidence_code"]}]
     with pytest.raises(ValueError, match="case_review_invalid_samples"):
-        validate_case_review({**review, "samples": swapped}, evidence, "letter", "job")
+        validate_case_review({**review, "samples": swapped}, evidence, "letter", "job", fixture=True)
 
 
 def test_current_explicit_restriction_blocks_customer_permission_even_if_old_sample_codes_remain():
@@ -230,7 +232,7 @@ def test_current_explicit_restriction_blocks_customer_permission_even_if_old_sam
     review = ReplayAnalysis()(PROJECT, _evidence())["case_review"]
     current = _evidence(letter={"demo_use": "internal"})
     with pytest.raises(ValueError, match="case_review_invalid_demo_authority"):
-        validate_case_review(review, current, "letter", "job")
+        validate_case_review(review, current, "letter", "job", fixture=True)
 
 
 def test_customer_permission_cannot_substitute_a_sample_mentioned_outside_the_authorized_pair():
@@ -240,4 +242,4 @@ def test_customer_permission_cannot_substitute_a_sample_mentioned_outside_the_au
     review = ReplayAnalysis()(PROJECT, evidence)["case_review"]
     restricted = _evidence(letter={"demo_sample_2": "WL-03"})
     with pytest.raises(ValueError, match="case_review_invalid_samples"):
-        validate_case_review(review, restricted, "letter", "job")
+        validate_case_review(review, restricted, "letter", "job", fixture=True)

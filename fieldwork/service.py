@@ -12,7 +12,7 @@ from tempfile import NamedTemporaryFile
 from typing import Protocol
 from uuid import uuid4
 
-from .analysis import ModelFailure
+from .analysis import ModelFailure, ReplayAnalysis, paired_actions
 from .artifact import validate_offline_html
 from .mke import MkeError
 from .store import PROJECT_ID, FieldworkStore, json_text, material_view, proposal_view, seed_evidence
@@ -411,9 +411,26 @@ class FieldworkService:
                 audit_output = _audit_output(output)
                 draft = _validate_draft(output, evidence)
                 if work_order_id is not None:
-                    from .case_review import validate_case_review
+                    from .case_review import bind_case_prose, paired_sources, validate_case_review
                     try:
-                        draft["case_review"] = validate_case_review(output.get("case_review"), evidence, material_id, work_order_id)
+                        letters, orders = paired_sources(evidence, material_id, work_order_id)
+                        complete = all(
+                            sorted((entry["page_start"], entry["page_end"]) for entry in rows)
+                            == [(page, page) for page in range(1, source["total_pages"] + 1)]
+                            for rows, source in ((letters, material), (orders, project["work_order"]))
+                        )
+                        fixture = self.mode != "live" and type(self.analyzer) is ReplayAnalysis
+                        review = validate_case_review(output.get("case_review"), evidence, material_id, work_order_id,
+                                                      fixture=fixture, complete=complete)
+                        if fixture:
+                            prose = bind_case_prose({**review, "signoff": review["signoff"].copy(),
+                                                    "work_order": review["work_order"].copy()}, letters, orders, complete)
+                            # Preserve the labeled fixture's decision for display; even the
+                            # rehearsal connector must pass the current prose gate.
+                            review["prose_basis"] = prose["prose_basis"]
+                        else:
+                            draft.update(paired_actions(project, evidence, review))
+                        draft["case_review"] = review
                     except ValueError:
                         raise _invalid_proposal() from None
                     draft["work_order_id"] = work_order_id

@@ -118,7 +118,7 @@ function CaseReviewCard({ decision, proposal, openEvidence }: {
   return <section className="fw-card fw-padded fw-case-review" aria-label="售后工单判断">
     <h2>{caseLabels[review.determination]}</h2>
     <p className="fw-muted">{review.reason}</p>
-    <p>签认记录 {({none: "无最终签认", batch: "当班抽样签认", final: "最终签认", withdrawn: "已撤回"})[signoff.kind]}</p>
+    <p>签认记录 {({none: "最终签认待核", batch: "当班抽样签认", final: "最终签认", withdrawn: "已撤回"})[signoff.kind]}</p>
     {signoff.actor && <p>{signoff.actor} · {signoff.role} · {signoff.at || "时间待核实"}</p>}
     {signoff?.scope && <p>签认范围 {signoff.scope}</p>}
     {signoff?.authority_basis && <p>权限依据 {signoff.authority_basis}</p>}

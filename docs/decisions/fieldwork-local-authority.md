@@ -63,3 +63,16 @@ after previously confirmed customer use. A reissued copy carrying the
 original approval time cannot grant permission again. A new named decision
 can use a later supported approval time, or explicitly replace the earlier
 correspondence when its effective time cannot be established.
+
+The live analyst receives the paired business prose without fixture-control
+lines. Positive conclusions depend on direct, bounded document assertions
+for the relevant sign-off, scope, completion, and actual closure event.
+Exact MKE binding establishes where a statement came from. Unrecognized or
+conflicting statements remain for the named role to verify. The first
+outbound write additionally requires the current prose to support the
+signer's scope and sample pair. Replay labels do not provide this authority.
+
+Immediately before saving a first write intent, DRA rechecks the target
+schema, expected status options and known synthetic row. An existing
+intent remains available for readback without this first-write recheck.
+The remote service can change the table between that check and creation.

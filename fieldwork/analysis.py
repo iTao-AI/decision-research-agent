@@ -7,10 +7,11 @@ import threading
 import httpx
 
 from .case_review import paired_sources, prepared_pair_matches, replay_case_review, replay_pending_access
+from .case_prose import natural_body
 
 MODEL = "deepseek-flash"
 PROMPT_VERSION = "fieldwork-proposal-v2"
-CASE_PROMPT_VERSION = "fieldwork-case-review-v1"
+CASE_PROMPT_VERSION = "fieldwork-case-review-v2"
 MAX_INPUT_BYTES = 12_000
 MAX_OUTPUT_TOKENS = 1_600
 ENDPOINT = "https://api.deepseek.com/chat/completions"
@@ -29,6 +30,7 @@ items 恰好三条，area 分别为 demo、live_access、interview。每项包�
 
 
 CASE_PROMPT = """输入中的 correspondence 是当前回函，work_order 是当前工单。两份须对应同一工单。
+这里提供的是当次正文，回放标记已移除。请按当前有效正文、批准人及日期提取，不把举例、旧记录或申请当授权。
 区分当班抽样签认、客户最终签认、本单符合关闭条件、已有实际关单记录。核对签认人的身份和时点、
 明确的授权记录及主体、签认及委托范围。职位、抄送、收悉和对客演示许可不能推出签认权限。对照处理、全单
 核验和关键遗留；有关键缺口就指出应找谁核实何项。只有独立事件证明实际关单。你的建议没有客户关单权限。
@@ -81,8 +83,11 @@ def model_input(project, evidence) -> dict:
         if paired and row["id"] not in roles and default_role != "prior_project_record":
             continue
         fields = ("id", "text", "page_start") if paired else ("id", "title", "text", "page_start")
+        projected = {key: row[key] for key in fields if key in row}
+        if paired and "text" in projected:
+            projected["text"] = natural_body(projected["text"])
         data["evidence"].append({
-            **{key: row[key] for key in fields if key in row},
+            **projected,
             "role": roles.get(row["id"], default_role),
         })
     return data
@@ -179,9 +184,14 @@ def _action(area, action, owner, reason, sources, *, question="", priority="norm
 
 def _replay_paired(project, evidence):
     review = replay_case_review(evidence, project["material"]["id"], project["work_order"]["id"])
+    result = paired_actions(project, evidence, review, fixture=True)
+    return {**result, "case_review": review, "model": "offline-script", "usage": {"provider_requests": 0}}
+
+
+def paired_actions(project, evidence, review, *, fixture=False):
     demo_rows = [row for row in evidence if row["id"] in review["demo_evidence_ids"]]
     prior_rows = [row for row in evidence if row.get("producer_run_id") == "seed"]
-    live_owner, live_refs = replay_pending_access(demo_rows, review["work_order"]["order_ref"])
+    live_owner, live_refs = replay_pending_access(demo_rows, review["work_order"]["order_ref"]) if fixture else ("", [])
     live_rows = [row for row in demo_rows if row["id"] in live_refs]
     if review["demo_use"] == "customer" and review["samples"]:
         if prepared_pair_matches(project, review["samples"]):
@@ -210,9 +220,6 @@ def _replay_paired(project, evidence):
             _action("interview", "继续值班主管访谈", "现场调研负责人",
                     "访谈可核对值班流程及处理记录，不依赖演示许可。", prior_rows or demo_rows),
         ],
-        "case_review": review,
-        "model": "offline-script",
-        "usage": {"provider_requests": 0},
     }
 
 

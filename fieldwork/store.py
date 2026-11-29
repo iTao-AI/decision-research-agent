@@ -61,6 +61,26 @@ CREATE TABLE IF NOT EXISTS deliverables (
     sha256 TEXT NOT NULL,
     content BLOB NOT NULL
 );
+CREATE TABLE IF NOT EXISTS walkthrough_action (
+    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+    action_id TEXT NOT NULL UNIQUE,
+    client_token TEXT NOT NULL UNIQUE,
+    preview_id TEXT NOT NULL,
+    target_key TEXT NOT NULL,
+    basis_revision INTEGER NOT NULL,
+    version INTEGER NOT NULL REFERENCES confirmed(version),
+    material_ids TEXT NOT NULL,
+    materials_fingerprint TEXT NOT NULL,
+    fields TEXT NOT NULL,
+    expected_samples TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('unknown','acknowledged','matched','completed')),
+    record_id TEXT,
+    create_receipt TEXT NOT NULL,
+    search_receipt TEXT,
+    readback TEXT,
+    readback_digest TEXT,
+    checked_digest TEXT
+);
 """
 
 # The display version counts the admitted replacement chain, independent of
@@ -248,6 +268,22 @@ class FieldworkStore:
                 for row in db.execute("SELECT version, sha256 FROM deliverables ORDER BY version DESC")
             ],
         }
+
+    @staticmethod
+    def materials_fingerprint(db):
+        rows = db.execute("SELECT id, sha256 FROM materials WHERE state = 'active' ORDER BY id")
+        return sha256(json_text([list(row) for row in rows]).encode()).hexdigest()
+
+    @staticmethod
+    def prepared_samples(db, letter_id, work_order_id, confirmed):
+        row = db.execute("SELECT * FROM walkthrough_action WHERE singleton = 1 AND checked_digest IS NOT NULL").fetchone()
+        review = confirmed.get("case_review", {})
+        if (row is None or json.loads(row["material_ids"]) != [letter_id, work_order_id]
+                or confirmed.get("correspondence_id") != letter_id or confirmed.get("work_order_id") != work_order_id
+                or review.get("demo_use") != "customer" or review.get("samples") != json.loads(row["expected_samples"])
+                or row["materials_fingerprint"] != FieldworkStore.materials_fingerprint(db)):
+            return []
+        return json.loads(row["expected_samples"])
 
     @staticmethod
     def snapshot(db, version):

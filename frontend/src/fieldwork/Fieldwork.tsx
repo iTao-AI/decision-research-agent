@@ -3,6 +3,7 @@ import type { FormEvent, MouseEvent, ReactNode } from "react";
 
 import { FieldworkRequestError, fieldworkApi } from "./fieldworkClient";
 import type { Area, Confirmed, Decision, Evidence, History, Item, LiveEvidence, Mode, Project, Proposal, ProposalStatus } from "./fieldworkClient";
+import { WalkthroughPanel } from "./WalkthroughPanel";
 import "./fieldwork.css";
 
 const pages = {
@@ -95,6 +96,43 @@ function Citations({ ids, evidence, proposal, openEvidence }: {
       </button>;
     })}
   </div>;
+}
+
+const caseLabels = {
+  batch_only: "仅当班抽样通过",
+  closable: "本单具备关闭条件",
+  blocked: "关键事项未完成",
+  authority_unknown: "签认权限或范围待核实",
+  closed: "资料显示工单已关闭",
+  pending: "工单结论待核实",
+};
+
+function CaseReviewCard({ decision, proposal, openEvidence }: {
+  decision: Decision; proposal: string | null; openEvidence: OpenEvidence;
+}) {
+  const review = decision.case_review;
+  if (!review) return null;
+  const evidence = new Map(decision.evidence.map((row) => [row.id, row]));
+  const signoff = review.signoff;
+  const work = review.work_order;
+  return <section className="fw-card fw-padded fw-case-review" aria-label="售后工单判断">
+    <h2>{caseLabels[review.determination]}</h2>
+    <p className="fw-muted">{review.reason}</p>
+    <p>签认记录 {({none: "无最终签认", batch: "当班抽样签认", final: "最终签认", withdrawn: "已撤回"})[signoff.kind]}</p>
+    {signoff.actor && <p>{signoff.actor} · {signoff.role} · {signoff.at || "时间待核实"}</p>}
+    {signoff?.scope && <p>签认范围 {signoff.scope}</p>}
+    {signoff?.authority_basis && <p>权限依据 {signoff.authority_basis}</p>}
+    <details>
+      <summary>处理、验证与闭单记录</summary>
+      <p>处理 {({completed: "已完成", pending: "待处理", unknown: "待核实"})[work.handling_state]}</p>
+      <p>验证 {({passed: "通过", pending: "待验证", unknown: "待核实"})[work.verification_state]}
+        {work.verification_scope && ` · ${work.verification_scope}`}</p>
+      <p>关键遗留 {work.critical_detail || ({yes: "仍有遗留", no: "未记录遗留", unknown: "待核实"})[work.critical_open]}</p>
+      {work.closed_event && <p>关单流水 {work.closed_event} · {work.closed_actor} · {work.closed_at}</p>}
+    </details>
+    {review.next_check && <p className="fw-question"><strong>请 {review.next_owner} 核实</strong> {review.next_check}</p>}
+    <Citations ids={review.evidence_ids} evidence={evidence} proposal={proposal} openEvidence={openEvidence} />
+  </section>;
 }
 
 function DecisionItems({ decision, proposal, openEvidence, affected, pending = false, archived = false }: {
@@ -212,10 +250,12 @@ function Inbox({ project, busy, mutate, go }: {
   const [title, setTitle] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [predecessor, setPredecessor] = useState("");
+  const [workOrder, setWorkOrder] = useState("");
   const [registered, setRegistered] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const active = project.materials.filter((material) => material.active);
   const intake = project.intake;
+  const workOrderReplaced = workOrder !== "" && !active.some((item) => item.id === workOrder);
   const selected = active.find((material) => material.id === predecessor);
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -280,13 +320,27 @@ function Inbox({ project, busy, mutate, go }: {
         <h2>已登记资料</h2>
         {registered && <p className="fw-muted" role="status">可分析本次登记的资料，已确认安排仍为 V{project.confirmed.version}。</p>}
         {project.materials.length === 0 && <p className="fw-muted">还没有提交新资料。已确认安排可在项目现场查看。</p>}
+        {(active.length >= 2 || workOrderReplaced) && <div className="fw-form">
+          <label>关联工单
+            <select value={workOrder} onChange={(event) => setWorkOrder(event.target.value)} disabled={busy}>
+              <option value="">仅分析所选资料</option>
+              {workOrderReplaced && <option value={workOrder} disabled>原工单已替换</option>}
+              {active.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+            </select>
+          </label>
+          {workOrderReplaced
+            ? <p role="status">原工单已替换，请重新选择关联工单。</p>
+            : workOrder && <p className="fw-muted">请在相应回函旁选择「分析材料」，本次会分别读回工单和回函。</p>}
+        </div>}
         <ul className="fw-materials">
           {project.materials.map((material) => <li key={material.id}>
             <div><strong>{material.title}</strong>{material.id === registered && <Badge>本次登记</Badge>}
               <p className="fw-muted">资料版本 {material.material_version ?? material.revision} · {material.active ? "已登记" : "已替代"}</p></div>
             {material.active && <button className={material.id === registered ? "fw-primary" : "fw-secondary"}
-              type="button" disabled={busy || project.intake?.state === "pending"}
-              onClick={() => void mutate("正在回读和分析资料", () => fieldworkApi.analyze(material.id), "review")}>分析材料</button>}
+              type="button" disabled={busy || project.intake?.state === "pending" || workOrderReplaced || material.id === workOrder}
+              onClick={() => void mutate("正在回读和分析资料",
+                () => fieldworkApi.analyze(material.id, workOrder || undefined),
+                "review")}>分析材料</button>}
           </li>)}
         </ul>
         {project.proposal?.status === "pending" && <button className="fw-text" type="button" onClick={() => go("review")}>查看待确认建议 →</button>}
@@ -612,6 +666,7 @@ export default function Fieldwork() {
             <ImpactMap items={shownDecision.items} affected={pending ? undefined : affected} pending={!!pending} />
           </section>
           <PhaseProgress stage={project.stage} select={() => go("stage")} />
+          <CaseReviewCard decision={confirmed} proposal={confirmed.proposal_id} openEvidence={openEvidence} />
           <div className="fw-grid">
             <section>
               <div className="fw-section-head"><h2>行动队列</h2><small>{confirmed.items.length} 项 · V{confirmed.version} 已确认</small></div>
@@ -630,7 +685,7 @@ export default function Fieldwork() {
           </div>
         </>}
         {project && page === "inbox" && <Inbox project={project} busy={!synced} mutate={mutate} go={go} />}
-        {project && page === "stage" && <>
+        {project && confirmed && page === "stage" && <>
           <Heading title="阶段工作区" description="目前在现场调查。确认建议后，仍可在这一阶段推进独立工作。" />
           <ul className="fw-phase-cards">
             {phases.map(({ name, status }) => <li className="fw-card fw-padded" key={name}
@@ -638,13 +693,18 @@ export default function Fieldwork() {
               <h2>{name}</h2><Badge tone={name === project.stage ? "green" : "neutral"}>{status}</Badge>
             </li>)}
           </ul>
-          <div className="fw-card fw-padded fw-stage-action">
+          {confirmed.case_review ? <WalkthroughPanel revision={project.revision} onResearch={() => {
+            if (confirmed.correspondence_id && confirmed.work_order_id) {
+              const { correspondence_id, work_order_id } = confirmed;
+              void mutate("正在回读和复研资料", () => fieldworkApi.analyze(correspondence_id, work_order_id), "review");
+            }
+          }} /> : <div className="fw-card fw-padded fw-stage-action">
             <h2>样本准备</h2>
             <p className="fw-muted">{project.sample_prepared ? "脱敏样本已准备完成。" : "当前尚未记录样本准备完成。"}</p>
             {!project.sample_prepared && !intakePending && !affected?.has("demo") && project.confirmed.items.some((item) => item.area === "demo" && item.state === "proceed") &&
               <button className="fw-secondary" type="button" disabled={!synced}
                 onClick={() => void mutate("正在记录准备状态", fieldworkApi.progress)}>记录样本已准备</button>}
-          </div>
+          </div>}
         </>}
         {project && confirmed && shownDecision && page === "evidence" && <>
           <Heading title="证据台账" description="查看当时用于判断的原句、页码与资料版本。" />
@@ -668,6 +728,7 @@ export default function Fieldwork() {
             {!historical && <section className="fw-card fw-padded">
               <div className="fw-card-title"><Badge>V{confirmed.version} 已确认</Badge></div>
               <h2>{confirmed.headline}</h2><p className="fw-muted">{confirmed.summary}</p>
+              <CaseReviewCard decision={confirmed} proposal={confirmed.proposal_id} openEvidence={openEvidence} />
               <DecisionItems decision={confirmed} proposal={confirmed.proposal_id} openEvidence={openEvidence} affected={affected} />
             </section>}
             <section className="fw-card fw-padded fw-review-candidate">
@@ -675,12 +736,16 @@ export default function Fieldwork() {
                 <p className="fw-review-status" role="status">已采纳为 V{confirmed.version}</p>
                 <p className="fw-muted">已更新行动安排。仍处于{project.stage}，待授权事项继续跟进。</p>
                 {reviewed.feedback && <p className="fw-feedback">评审意见：{reviewed.feedback}</p>}
-                <button className="fw-text" type="button" onClick={() => go("delivery")}>查看交付成果 →</button>
+                <div className="fw-buttons">
+                  <button className="fw-text" type="button" onClick={() => go("delivery")}>查看交付成果 →</button>
+                  {confirmed.case_review && <button className="fw-secondary" type="button" onClick={() => go("stage")}>查看走查准备任务</button>}
+                </div>
               </> : reviewed ? <>
                 <div className="fw-card-title"><Badge tone={reviewed.status === "pending" ? "amber" : "neutral"}>
                   {snapshotVersion ? `V${snapshotVersion} 确认快照` : historical ? `历史建议 · ${proposalStatuses[reviewed.status]}` : proposalStatuses[reviewed.status]}</Badge>
                   <small>{modes[reviewed.mode]}</small></div>
                 <h2>{reviewed.headline}</h2><p className="fw-muted">{reviewed.summary}</p>
+                <CaseReviewCard decision={reviewed} proposal={reviewed.id} openEvidence={openEvidence} />
                 {reviewed.status === "returned" && !historical && <p className="fw-muted">已确认安排仍为 V{confirmed.version}。</p>}
                 <DecisionItems decision={reviewed} proposal={reviewed.id} openEvidence={openEvidence}
                   pending={reviewed.status !== "accepted"} archived={Boolean(historical && reviewed.status === "accepted")} />

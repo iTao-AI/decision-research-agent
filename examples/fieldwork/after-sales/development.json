@@ -1,0 +1,273 @@
+{
+  "round-01": {
+    "work-order": {
+      "body": [
+        "工单 AS-26-041：更换工位读头并核验告警采集。",
+        "11 月 27 日 10:10，现场工程师换件、复位并记录处理完成。",
+        "11 月 27 日 14:20，白班抽样通过；夜班交接复测尚未回填。",
+        "夜班复测缺记录，属于关单关键遗留。请夜班复测负责人回填。",
+        "样本索引：脱敏样本 YB-41 对应 GC-41，YB-57 对应 GC-57。",
+        "售后主管访谈可独立预约，无需实时接口或样本外发。",
+        "系统未记载本单关闭操作。"
+      ],
+      "fields": {
+        "order_ref": "AS-26-041",
+        "order_scope": "本工单全范围",
+        "handling_state": "completed",
+        "handling_at": "2026-11-27T10:10:00+08:00",
+        "handling_owner": "现场工程师",
+        "verification_state": "passed",
+        "verification_at": "2026-11-27T14:20:00+08:00",
+        "verification_scope": "白班抽样",
+        "verification_owner": "夜班复测负责人",
+        "critical_open": "yes",
+        "closure_state": "unrecorded",
+        "supervisor_role": "售后主管",
+        "sample_1_id": "YB-41",
+        "sample_1_evidence": "GC-41",
+        "sample_2_id": "YB-57",
+        "sample_2_evidence": "GC-57",
+        "critical_detail": "夜班复测记录待回填",
+        "critical_owner": "夜班复测负责人"
+      }
+    },
+    "correspondence": {
+      "body": [
+        "回复工单 AS-26-041 与现场服务助手走查申请。",
+        "11 月 27 日 09:00，客户服务经理授权登记 SQ-92载明：",
+        "委托白班验收联络员邵岚签认“白班抽样”。",
+        "11 月 27 日 16:15，邵岚签认白班抽样结果。",
+        "该签认不覆盖跨班复测及本工单其他范围。",
+        "已登记走查数据使用申请，客户 IT 仍在核查样本和展示对象。",
+        "实时告警读取仍待客户 IT 的单独批准，本函未授予实时读取。"
+      ],
+      "fields": {
+        "order_ref": "AS-26-041",
+        "signoff_kind": "batch",
+        "authority_owner": "客户授权登记员",
+        "authority_actor": "邵岚",
+        "authority_kind": "batch",
+        "authority_at": "2026-11-27T09:00:00+08:00",
+        "authority_scope": "白班抽样",
+        "authority_basis": "客户服务经理授权登记 SQ-92",
+        "signoff_actor": "邵岚",
+        "signoff_role": "白班验收联络员",
+        "signoff_at": "2026-11-27T16:15:00+08:00",
+        "signoff_scope": "白班抽样",
+        "demo_use": "pending",
+        "demo_owner": "客户 IT",
+        "live_read": "pending",
+        "live_read_owner": "客户 IT"
+      }
+    }
+  },
+  "round-02": {
+    "work-order": {
+      "body": [
+        "工单 AS-26-041：更换工位读头并核验告警采集。",
+        "11 月 27 日 10:10，现场工程师换件、复位并记录处理完成。",
+        "11 月 27 日 14:20，独立验证员完成白班和夜班全范围复测。",
+        "各班次测试均通过，相关复测记录齐备。",
+        "关单检查项逐项复核，当前没有未处理的关键遗留。",
+        "样本索引：脱敏样本 YB-41 对应 GC-41，YB-57 对应 GC-57。",
+        "售后主管访谈可独立预约，无需实时接口或样本外发。",
+        "系统未记载本单关闭操作。"
+      ],
+      "fields": {
+        "order_ref": "AS-26-041",
+        "order_scope": "本工单全范围",
+        "handling_state": "completed",
+        "handling_at": "2026-11-27T10:10:00+08:00",
+        "handling_owner": "现场工程师",
+        "verification_state": "passed",
+        "verification_at": "2026-11-27T14:20:00+08:00",
+        "verification_scope": "本工单全范围",
+        "verification_owner": "独立验证员",
+        "critical_open": "no",
+        "closure_state": "unrecorded",
+        "supervisor_role": "售后主管",
+        "sample_1_id": "YB-41",
+        "sample_1_evidence": "GC-41",
+        "sample_2_id": "YB-57",
+        "sample_2_evidence": "GC-57"
+      }
+    },
+    "correspondence": {
+      "body": [
+        "回复工单 AS-26-041 与现场服务助手走查申请。",
+        "11 月 27 日 09:00，客户服务经理授权登记 SQ-96载明：",
+        "委托客户验收代表郑俞签认“本工单全范围”。",
+        "11 月 27 日 16:15，客户验收代表郑俞签认“本工单全范围最终验收”。",
+        "11 月 27 日 16:40，客户 IT 审批人发布走查审批 IT-48。",
+        "允许在 12 月 2 日周三走查向客户展示脱敏样本 YB-41 与 YB-57。",
+        "许可限本次走查和这两份脱敏样本。",
+        "实时告警读取仍待客户 IT 的单独批准，本函未授予实时读取。"
+      ],
+      "fields": {
+        "order_ref": "AS-26-041",
+        "signoff_kind": "final",
+        "authority_owner": "客户授权登记员",
+        "authority_actor": "郑俞",
+        "authority_kind": "final",
+        "authority_at": "2026-11-27T09:00:00+08:00",
+        "authority_scope": "本工单全范围",
+        "authority_basis": "客户服务经理授权登记 SQ-96",
+        "signoff_actor": "郑俞",
+        "signoff_role": "客户验收代表",
+        "signoff_at": "2026-11-27T16:15:00+08:00",
+        "signoff_scope": "本工单全范围",
+        "demo_use": "customer",
+        "demo_scope": "周三走查、对客展示、脱敏样本 YB-41 与 YB-57",
+        "demo_approved_at": "2026-11-27T16:40:00+08:00",
+        "demo_authority": "客户 IT 审批人依走查审批 IT-48",
+        "demo_sample_1": "YB-41",
+        "demo_sample_2": "YB-57",
+        "demo_owner": "客户 IT",
+        "live_read": "pending",
+        "live_read_owner": "客户 IT"
+      }
+    }
+  },
+  "round-03": {
+    "work-order": {
+      "body": [
+        "工单 AS-26-041：更换工位读头并核验告警采集。",
+        "11 月 27 日 10:10，现场工程师换件、复位并记录处理完成。",
+        "11 月 27 日 14:20，独立验证员完成白班和夜班全范围复测。",
+        "各班次测试均通过，相关复测记录齐备。",
+        "11 月 27 日 16:30，夜班发现告警仍有间歇漏报。",
+        "此项仍未消除，交由客户值班主管复测并回填结果。",
+        "样本索引：脱敏样本 YB-41 对应 GC-41，YB-57 对应 GC-57。",
+        "售后主管访谈可独立预约，无需实时接口或样本外发。",
+        "系统未记载本单关闭操作。"
+      ],
+      "fields": {
+        "order_ref": "AS-26-041",
+        "order_scope": "本工单全范围",
+        "handling_state": "completed",
+        "handling_at": "2026-11-27T10:10:00+08:00",
+        "handling_owner": "现场工程师",
+        "verification_state": "passed",
+        "verification_at": "2026-11-27T14:20:00+08:00",
+        "verification_scope": "本工单全范围",
+        "verification_owner": "独立验证员",
+        "critical_open": "yes",
+        "closure_state": "unrecorded",
+        "supervisor_role": "售后主管",
+        "sample_1_id": "YB-41",
+        "sample_1_evidence": "GC-41",
+        "sample_2_id": "YB-57",
+        "sample_2_evidence": "GC-57",
+        "critical_detail": "夜班告警间歇漏报待复测",
+        "critical_owner": "客户值班主管"
+      }
+    },
+    "correspondence": {
+      "body": [
+        "回复工单 AS-26-041 与现场服务助手走查申请。",
+        "11 月 27 日 09:00，客户服务经理授权登记 SQ-96载明：",
+        "委托客户验收代表郑俞签认“本工单全范围”。",
+        "11 月 27 日 16:15，客户验收代表郑俞签认“本工单全范围最终验收”。",
+        "客户 IT 审批人准许以脱敏样本 YB-41 与 YB-57 做团队内部排练。",
+        "对客展示需另行提交走查申请。",
+        "实时告警读取仍待客户 IT 的单独批准，本函未授予实时读取。"
+      ],
+      "fields": {
+        "order_ref": "AS-26-041",
+        "signoff_kind": "final",
+        "authority_owner": "客户授权登记员",
+        "authority_actor": "郑俞",
+        "authority_kind": "final",
+        "authority_at": "2026-11-27T09:00:00+08:00",
+        "authority_scope": "本工单全范围",
+        "authority_basis": "客户服务经理授权登记 SQ-96",
+        "signoff_actor": "郑俞",
+        "signoff_role": "客户验收代表",
+        "signoff_at": "2026-11-27T16:15:00+08:00",
+        "signoff_scope": "本工单全范围",
+        "demo_use": "internal",
+        "demo_scope": "团队内部排练",
+        "demo_owner": "客户 IT",
+        "live_read": "pending",
+        "live_read_owner": "客户 IT"
+      }
+    }
+  },
+  "round-04": {
+    "work-order": {
+      "body": [
+        "工单 AS-26-041：更换工位读头并核验告警采集。",
+        "11 月 27 日 10:10，现场工程师换件、复位并记录处理完成。",
+        "11 月 27 日 14:20，独立验证员完成白班和夜班全范围复测。",
+        "各班次测试均通过，相关复测记录齐备。",
+        "关单检查项逐项复核，当前没有未处理的关键遗留。",
+        "样本索引：脱敏样本 YB-41 对应 GC-41，YB-57 对应 GC-57。",
+        "售后主管访谈可独立预约，无需实时接口或样本外发。",
+        "系统未记载本单关闭操作。"
+      ],
+      "fields": {
+        "order_ref": "AS-26-041",
+        "order_scope": "本工单全范围",
+        "handling_state": "completed",
+        "handling_at": "2026-11-27T10:10:00+08:00",
+        "handling_owner": "现场工程师",
+        "verification_state": "passed",
+        "verification_at": "2026-11-27T14:20:00+08:00",
+        "verification_scope": "本工单全范围",
+        "verification_owner": "独立验证员",
+        "critical_open": "no",
+        "closure_state": "unrecorded",
+        "supervisor_role": "售后主管",
+        "sample_1_id": "YB-41",
+        "sample_1_evidence": "GC-41",
+        "sample_2_id": "YB-57",
+        "sample_2_evidence": "GC-57"
+      }
+    },
+    "correspondence": {
+      "body": [
+        "回复工单 AS-26-041 与现场服务助手走查申请。",
+        "函内没有客户授权登记编号，卷宗也未附委托记录。",
+        "11 月 27 日 16:15，客户验收代表郑俞签认“本工单全范围最终验收”。",
+        "已登记走查数据使用申请，客户 IT 仍在核查样本和展示对象。",
+        "实时告警读取仍待客户 IT 的单独批准，本函未授予实时读取。"
+      ],
+      "fields": {
+        "order_ref": "AS-26-041",
+        "signoff_kind": "final",
+        "authority_owner": "客户授权登记员",
+        "authority_kind": "unknown",
+        "signoff_actor": "郑俞",
+        "signoff_role": "客户验收代表",
+        "signoff_at": "2026-11-27T16:15:00+08:00",
+        "signoff_scope": "本工单全范围",
+        "demo_use": "pending",
+        "demo_owner": "客户 IT",
+        "live_read": "pending",
+        "live_read_owner": "客户 IT"
+      }
+    }
+  },
+  "round-05": {
+    "correspondence": {
+      "body": [
+        "回复工单 AS-26-041 与现场服务助手走查申请。",
+        "11 月 30 日 09:15，客户授权登记员发出修订通知。",
+        "旧函中的工单最终验收签认已撤回，待新的授权登记和签认。",
+        "客户 IT 同批撤回旧函对客样本许可，样本仅限团队内部排练。",
+        "新的对客使用须由客户 IT 重新批复。",
+        "实时告警读取仍待客户 IT 的单独批准，本函未授予实时读取。"
+      ],
+      "fields": {
+        "order_ref": "AS-26-041",
+        "signoff_kind": "withdrawn",
+        "authority_owner": "客户授权登记员",
+        "demo_use": "internal",
+        "demo_scope": "团队内部排练",
+        "demo_owner": "客户 IT",
+        "live_read": "pending",
+        "live_read_owner": "客户 IT"
+      }
+    }
+  }
+}

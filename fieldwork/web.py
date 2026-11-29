@@ -89,8 +89,17 @@ def _markdown(snapshot: dict) -> str:
                       f"  - {literal(item['reason'])}"])
         if item["question"]:
             lines.append(f"  - 待确认：{literal(item['question'])}")
+    case = snapshot.get("case_review")
+    if case:
+        citations = "、".join(f"E{refs[identity]:02d}" for identity in case["evidence_ids"])
+        lines.extend(["", "## 工单判断", "", f"{literal(case['reason'])}（{citations}）"])
+        if case["next_check"]:
+            lines.extend(["", f"- {literal(case['next_owner'])}：{literal(case['next_check'])}"])
     lines.extend(["", "## 冻结依据", ""])
     used = {identity for item in snapshot["items"] for identity in item["evidence_ids"]}
+    if case:
+        used.update(case["evidence_ids"])
+        used.update(case["demo_evidence_ids"])
     for row in snapshot["evidence"]:
         if row["id"] in used:
             lines.extend([
@@ -100,7 +109,7 @@ def _markdown(snapshot: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def create_app(root: Path, *, mode="replay", mke=None, model=None, dist=None, service=None):
+def create_app(root: Path, *, mode="replay", mke=None, model=None, dist=None, service=None, bitable=None):
     if service is None:
         if mode == "replay":
             frozen = FrozenEvidence.load()
@@ -116,6 +125,8 @@ def create_app(root: Path, *, mode="replay", mke=None, model=None, dist=None, se
             raise ValueError("Fieldwork live requires a configured model")
         service = FieldworkService(Path(root), factory, model or ReplayAnalysis(), mode)
 
+    from fieldwork.walkthrough import Walkthrough
+    walkthrough = Walkthrough(service, bitable)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.middleware("http")
@@ -143,6 +154,12 @@ def create_app(root: Path, *, mode="replay", mke=None, model=None, dist=None, se
     def project():
         return service.project()
 
+    @app.get(_BASE + "/health")
+    def health():
+        service.project()
+        return {"service": "fieldwork", "status": "ready", "mode": service.mode,
+                "connection": bitable.kind if bitable else "disabled"}
+
     @app.post(_BASE + "/materials")
     async def materials(request: Request, title: str = "", replace: str | None = None):
         if not _has_media(request, "application/pdf"):
@@ -153,8 +170,9 @@ def create_app(root: Path, *, mode="replay", mke=None, model=None, dist=None, se
 
     @app.post(_BASE + "/analysis")
     async def analysis(request: Request):
-        data = await _json(request, {"material_id"})
-        return await run_in_threadpool(service.analyze, _identifier(data.get("material_id")))
+        data = await _json(request, {"material_id", "work_order_id"})
+        order = _identifier(data["work_order_id"]) if "work_order_id" in data else None
+        return await run_in_threadpool(service.analyze, _identifier(data.get("material_id")), order)
 
     @app.post(_BASE + "/review")
     async def review(request: Request):
@@ -174,6 +192,35 @@ def create_app(root: Path, *, mode="replay", mke=None, model=None, dist=None, se
     @app.get(_BASE + "/history")
     def history():
         return service.history()
+
+    @app.get(_BASE + "/walkthrough")
+    def walkthrough_state():
+        return walkthrough.view()
+
+    @app.post(_BASE + "/walkthrough/preflight")
+    async def walkthrough_preflight(request: Request):
+        await _json(request, set())
+        return await run_in_threadpool(walkthrough.preflight)
+
+    @app.post(_BASE + "/walkthrough/authorize")
+    async def walkthrough_authorize(request: Request):
+        data = await _json(request, {"preview_id", "authorized"})
+        if data.get("authorized") is not True:
+            raise FieldworkError("authorization_required", "请在核对用途和字段后明确授权。", 422)
+        return await run_in_threadpool(walkthrough.authorize, _identifier(data.get("preview_id")))
+
+    @app.post(_BASE + "/walkthrough/reconcile")
+    async def walkthrough_reconcile(request: Request):
+        data = await _json(request, {"action_id"})
+        return await run_in_threadpool(walkthrough.reconcile, _identifier(data.get("action_id")))
+
+    @app.post(_BASE + "/walkthrough/confirm")
+    async def walkthrough_confirm(request: Request):
+        data = await _json(request, {"action_id", "readback_digest", "verified"})
+        if data.get("verified") is not True:
+            raise FieldworkError("sample_review_required", "请先核对两份样本和各自的依据。", 422)
+        return await run_in_threadpool(walkthrough.confirm, _identifier(data.get("action_id")),
+                                       _identifier(data.get("readback_digest")))
 
     @app.get(_BASE + "/proposals/{proposal_id}")
     def proposal(proposal_id: str):
@@ -242,8 +289,30 @@ def main():
     parser.add_argument("--port", type=int, default=7195)
     parser.add_argument("--max-model-calls", type=int, default=1)
     parser.add_argument("--env-file", type=Path, help="Operator-managed provider configuration for live mode")
+    connector = parser.add_mutually_exclusive_group()
+    connector.add_argument("--feishu-env-file", type=Path, help="Enable the dedicated Feishu test table")
+    connector.add_argument("--sandbox-bitable", action="store_true", help="Use a local simulated test table")
+    parser.add_argument("--sandbox-drop-create-receipt", action="store_true", help="Simulate a lost reply after the local create")
+    parser.add_argument("--sandbox-complete", nargs=5, metavar=("ACTION", "SAMPLE_A", "EVIDENCE_A", "SAMPLE_B", "EVIDENCE_B"))
     parser.add_argument("--register-html", nargs=2, metavar=("VERSION", "FILE"))
     args = parser.parse_args()
+    if (args.sandbox_drop_create_receipt or args.sandbox_complete) and not args.sandbox_bitable:
+        parser.error("Sandbox controls require --sandbox-bitable.")
+    bitable = None
+    if args.feishu_env_file:
+        from fieldwork.bitable import Bitable, BitableError
+        try:
+            bitable = Bitable.from_settings(dotenv_values(args.feishu_env_file, interpolate=False, verbose=False))
+        except (BitableError, OSError, ValueError) as error:
+            parser.exit(1, f"Test-table configuration failed ({getattr(error, 'code', 'configuration_invalid')}).\n")
+    elif args.sandbox_bitable:
+        from fieldwork.bitable_sandbox import SandboxBitable
+        bitable = SandboxBitable(args.root, drop_create_receipt=args.sandbox_drop_create_receipt)
+        if args.sandbox_complete:
+            if not bitable.complete(*args.sandbox_complete):
+                parser.exit(1, "No matching sandbox action.\n")
+            print("Sandbox task marked completed.")
+            return
     if args.register_html:
         version, file = args.register_html
         try:
@@ -267,7 +336,7 @@ def main():
             model = DeepSeekAnalysis(_deepseek_key(settings), max_calls=args.max_model_calls)
         except ValueError:
             parser.exit(1, "Fieldwork live needs an official DeepSeek configuration and a valid request limit.\n")
-    app = create_app(args.root, mode=args.mode, mke=args.mke, model=model, dist=args.dist)
+    app = create_app(args.root, mode=args.mode, mke=args.mke, model=model, dist=args.dist, bitable=bitable)
     uvicorn.run(app, host="127.0.0.1", port=args.port, proxy_headers=False)
 
 

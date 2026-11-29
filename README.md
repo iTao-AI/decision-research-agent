@@ -28,6 +28,8 @@ credential-free replay ships with three sample PDFs.
 
 [Start Fieldwork and follow the three-minute walkthrough](docs/operations/fieldwork-local.md)
 
+[Try the paired after-sales review and dedicated test-table workflow](docs/operations/fieldwork-after-sales.md)
+
 ## Browse the Static Demo
 
 The three deterministic routes use one synthetic refund-automation case:

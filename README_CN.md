@@ -16,6 +16,8 @@ Decision Research Agent 把开放研究问题整理成带来源依据的研究�
 
 [启动工作台并跟随三分钟演示](docs/operations/fieldwork-local.md)
 
+[实操售后签认核查、样本任务读回和复研](docs/operations/fieldwork-after-sales.md)
+
 ## 浏览 Static Demo
 
 三个确定性入口围绕同一个合成退款自动化案例：

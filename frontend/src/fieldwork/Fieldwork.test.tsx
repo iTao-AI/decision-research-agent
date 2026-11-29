@@ -399,3 +399,51 @@ test("resumes actionable confirmed work, previews changes by area and opens the 
   expect(within(screen.getByRole("region", { name: "冻结原句" })).getByText(oldSource.text)).toBeInTheDocument();
   expect(requests).toContain(api + "/proposals/proposal-c");
 });
+
+test("selects the work order separately from the correspondence", async () => {
+  const letter = { id: "letter", title: "客户回函", revision: 1, active: true };
+  const order = { id: "order", title: "售后工单", revision: 1, active: true };
+  const withMaterials = { ...initial, materials: [letter, order] };
+  const calls: unknown[] = [];
+  vi.stubGlobal("fetch", async (url: string, options?: RequestInit) => {
+    if (url === api + "/analysis") {
+      calls.push(JSON.parse(String(options?.body)));
+      return Response.json({ ...withMaterials, proposal });
+    }
+    if (url === api + "/history") return Response.json({ confirmed: [], proposals: [] });
+    return Response.json(withMaterials);
+  });
+  render(<Fieldwork />);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "变更收件箱" }));
+  await user.selectOptions(screen.getByLabelText("关联工单"), "order");
+  const orderRow = screen.getByText(order.title, {selector: "strong"}).closest("li")!;
+  expect(within(orderRow).getByRole("button", { name: "分析材料" })).toBeDisabled();
+  const letterRow = screen.getByText(letter.title, {selector: "strong"}).closest("li")!;
+  await user.click(within(letterRow).getByRole("button", { name: "分析材料" }));
+  expect(calls).toEqual([{ material_id: "letter", work_order_id: "order" }]);
+});
+
+test("requires a new association after the selected work order is replaced", async () => {
+  const letter = { id: "letter", title: "客户回函", revision: 1, active: true };
+  const order = { id: "order", title: "售后工单", revision: 1, active: true };
+  const replacement = { ...order, id: "order-2", revision: 2, sha256: mockUploadDigest("%PDF-order") };
+  const requests: string[] = [];
+  vi.stubGlobal("fetch", async (url: string) => {
+    requests.push(url);
+    return Response.json({ ...initial, materials: url.startsWith(api + "/materials?")
+      ? [letter, replacement, {...order, active: false}] : [letter, order] });
+  });
+  render(<Fieldwork />);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "变更收件箱" }));
+  await user.selectOptions(screen.getByLabelText("关联工单"), "order");
+  await user.selectOptions(screen.getByLabelText("录入方式"), "order");
+  await user.upload(screen.getByLabelText("PDF 文件"), new File(["%PDF-order"], "order.pdf", { type: "application/pdf" }));
+  await user.click(screen.getByRole("button", { name: "上传 PDF" }));
+  await screen.findByText("本次登记");
+  expect(screen.getByText("原工单已替换，请重新选择关联工单。")).toBeInTheDocument();
+  const letterRow = screen.getByText(letter.title, {selector: "strong"}).closest("li")!;
+  expect(within(letterRow).getByRole("button", { name: "分析材料" })).toBeDisabled();
+  expect(requests).not.toContain(api + "/analysis");
+});

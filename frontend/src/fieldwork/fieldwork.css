@@ -337,6 +337,8 @@
 .fw-review-summary li b { display: block; color: var(--fw-muted); font-size: 12px; }
 .fw-review-controls, .fw-feedback { padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--fw-line); }
 .fw-history, .fw-stage-action { margin-top: 16px; }
+.fw-case-review { margin-block: 12px; }
+.fw-case-review > p { margin-top: 5px; }
 .fw-phase-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; }
 .fw-phase-cards [aria-current] { border-color: #9fbd95; background: #ebf2e8; }
 .fw-phase-cards li .fw-badge { margin-top: 8px; }

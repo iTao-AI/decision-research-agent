@@ -76,6 +76,9 @@ The field investigation still shows independently supported work that can contin
 
 ## Use a real MKE library
 
+For the paired after-sales workflow, use the
+[work-order and test-table guide](fieldwork-after-sales.md).
+
 Use the independently installed MKE CLI compatible with the v1 catalog,
 scoped search and exact evidence read contracts. Pass its executable path
 on the server command line. The workbench chooses the project database.
@@ -128,9 +131,15 @@ All routes below are relative to `/api/fieldwork/projects/northstar`.
 | --- | --- |
 | `GET /` (project path with no suffix) | Project stage, current execution mode, confirmed plan, optional intake or proposal, material versions and registered HTML fingerprints |
 | `POST /materials?title=&replace=` | Raw `application/pdf`, up to 8 MiB. Omit `replace` to add a new document. Retry the same name, bytes and replacement target if a receipt was lost. |
-| `POST /analysis` | JSON `{material_id}`. Select the current material. The response contains the resulting proposal and its frozen evidence. |
+| `POST /analysis` | JSON `{material_id}` for one current material. Optional `work_order_id` pairs a separate current work order with the correspondence. The case proposal carries both frozen sources and a structured case review. |
 | `POST /review` | JSON `{proposal_id, decision, feedback}`, with `accept` or `return`. Return requires feedback. Stale proposals receive HTTP 409. |
-| `POST /progress` | JSON `{sample_prepared: true}`. Records the completed step and invalidates older, unconfirmed proposals. |
+| `POST /progress` | JSON `{sample_prepared: true}` records preparation for the original single-material workflow. A paired case uses the sample readback confirmation below. |
+| `GET /health` | Fieldwork state readiness, analysis mode and configured connector type. It performs no external test. |
+| `GET /walkthrough` | Local state for the single preparation task and the current eligible preview, if any. The read makes no external call. |
+| `POST /walkthrough/preflight` | JSON `{}`. Run explicit, read-only field and known-row checks on the configured test table. |
+| `POST /walkthrough/authorize` | JSON `{preview_id, authorized: true}`. Authorize the exact decision revision, target and payload. Save one durable create intent before contacting the provider. Repeating it reads the existing intent. |
+| `POST /walkthrough/reconcile` | JSON `{action_id}`. Search the configured original table for the exact action. Record ambiguity without creating another row. |
+| `POST /walkthrough/confirm` | JSON `{action_id, readback_digest, verified: true}`. Confirm the independently checked pair against current materials and decision, making it available to the next paired analysis. |
 | `GET /history` and `GET /proposals/{id}` | Read the published revisions and past proposals, including their original quotations. |
 | `GET /proposals/{id}/evidence/{id}/live` | Compare that frozen reference against an exact current read. Explicitly reports unavailable evidence, while preserving the frozen quotation. |
 | `GET /exports/{version}.{format}` | Read a confirmed snapshot as JSON or Markdown, or serve the independently registered HTML. Add `?download=true` to download the HTML. |

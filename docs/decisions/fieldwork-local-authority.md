@@ -33,3 +33,33 @@ The standalone decision-html skill works from a confirmed snapshot. Local
 operator registration verifies the identified snapshot fingerprint, then binds the HTML bytes and digest to that version. Serving uses a
 sandboxed document and the registered file contains inert markup. The
 snapshot and application record remain the source of the business decision.
+
+## Paired after-sales review and external preparation
+
+Fieldwork can analyze a correspondence and work order together. The two
+current material identities and exact MKE passages are stored before model
+generation. MKE provides evidence and does not own decisions. The analyst
+extracts sign-off and handling facts, including authorization scope and time.
+A local rule distinguishes batch confirmation, final sign-off, closure
+eligibility, and a matching recorded closure. The operator adopts or
+returns this proposal. Adoption preserves the cited versions and has no
+external effect.
+
+One separately authorized preparation task can be created in a fixed,
+opt-in test table. The decision lock fences intake and adoption until the
+submitted write has been attempted. The application commits the intent,
+target, exact payload and UUIDv4 before that attempt. A process restart,
+failed receipt, or unconfirmed search never starts a second create. The
+table's status and matched fields are operational feedback. Readback and
+operator confirmation for the current decision and material basis determine
+whether the paired sample state enters a subsequent analysis. The external
+provider cannot approve live reads, advance the project or close a work
+order. Older actions and confirmed exports remain retrievable.
+
+The outbound gate requires the current correspondence and blocks while newer
+admitted material is omitted. For the same work order, it also respects
+earlier adopted, still-active restrictions and a need to regain approval
+after previously confirmed customer use. A reissued copy carrying the
+original approval time cannot grant permission again. A new named decision
+can use a later supported approval time, or explicitly replace the earlier
+correspondence when its effective time cannot be established.

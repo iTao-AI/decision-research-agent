@@ -48,11 +48,46 @@ export interface Decision {
   summary: string;
   items: Item[];
   evidence: Evidence[];
+  case_review?: CaseReview;
+  work_order_id?: string;
+}
+
+export interface CaseReview {
+  determination: "batch_only" | "closable" | "blocked" | "authority_unknown" | "closed" | "pending";
+  reason: string;
+  next_owner: string;
+  next_check: string;
+  evidence_ids: string[];
+  demo_use: "customer" | "internal" | "pending";
+  demo_scope: string;
+  demo_approved_at: string;
+  demo_evidence_ids: string[];
+  samples: Sample[];
+  signoff: {
+    kind: "none" | "batch" | "final" | "withdrawn";
+    actor: string; role: string; at: string; scope: string; authority_basis: string;
+  };
+  work_order: {
+    handling_state: "completed" | "pending" | "unknown";
+    verification_state: "passed" | "pending" | "unknown";
+    verification_scope: string;
+    critical_open: "yes" | "no" | "unknown";
+    critical_detail: string;
+    closed_at: string;
+    closed_actor: string;
+    closed_event: string;
+  };
+}
+
+export interface Sample {
+  sample_id: string;
+  evidence_code: string;
 }
 
 export interface Confirmed extends Decision {
   version: number;
   proposal_id: string | null;
+  correspondence_id?: string;
 }
 
 export interface Proposal extends Decision {
@@ -99,6 +134,29 @@ export interface LiveEvidence {
   reason?: string;
 }
 
+export interface ProviderReceipt {
+  problem?: string | null;
+  request_id?: string;
+  provider_code?: number | null;
+}
+
+export interface WalkthroughView {
+  connection: "enabled" | "disabled";
+  kind: "feishu" | "sandbox" | null;
+  target_key: string | null;
+  preflight: (ProviderReceipt & {ok: boolean}) | null;
+  preview: {
+    preview_id: string; target_key: string; version: number; scope: string; approved_at: string; fields: Record<string, string>;
+  } | null;
+  action: {
+    action_id: string; target_key: string; version: number; state: "unknown" | "acknowledged" | "matched" | "completed";
+    record_id: string | null; fields: Record<string, string>; expected_samples: Sample[];
+    create_receipt: ProviderReceipt; search_receipt: ProviderReceipt | null;
+    readback: {"任务状态": string; record_id: string; samples?: Sample[]} | null;
+    readback_digest: string | null; applicable: boolean; progress_confirmed: boolean;
+  } | null;
+}
+
 export class FieldworkRequestError extends Error {}
 
 const base = "/api/fieldwork/projects/northstar";
@@ -112,8 +170,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-function post(path: string, body: object) {
-  return request<Project>(path, {
+function post<T = Project>(path: string, body: object) {
+  return request<T>(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -133,11 +191,17 @@ export const fieldworkApi = {
       body: file,
     });
   },
-  analyze: (material_id: string) => post("/analysis", { material_id }),
+  analyze: (material_id: string, work_order_id?: string) => post("/analysis", { material_id, work_order_id }),
   review: (proposal_id: string, decision: "accept" | "return", feedback: string) =>
     post("/review", { proposal_id, decision, feedback }),
   progress: () => post("/progress", { sample_prepared: true }),
   liveEvidence: (proposal: string, evidence: string) =>
     request<LiveEvidence>(`/proposals/${encodeURIComponent(proposal)}/evidence/${encodeURIComponent(evidence)}/live`),
   export: (version: number, format: "md" | "json" | "html") => `${base}/exports/${version}.${format}`,
+  walkthrough: () => request<WalkthroughView>("/walkthrough"),
+  preflight: () => post<WalkthroughView>("/walkthrough/preflight", {}),
+  authorize: (preview_id: string) => post<WalkthroughView>("/walkthrough/authorize", {preview_id, authorized: true}),
+  reconcile: (action_id: string) => post<WalkthroughView>("/walkthrough/reconcile", {action_id}),
+  confirmSamples: (action_id: string, readback_digest: string) =>
+    post<WalkthroughView>("/walkthrough/confirm", {action_id, readback_digest, verified: true}),
 };

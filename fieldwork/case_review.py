@@ -4,6 +4,7 @@ import re
 from datetime import datetime
 
 from .case_prose import _clauses, closure_proof, demo_proof, natural_body, signoff_proof, work_proof
+from .demo_authorization import assess
 
 
 _FACT_LINE = re.compile(r"\[FW:([a-z][a-z0-9_]*)=([^\]\r\n]*)\]")
@@ -225,7 +226,7 @@ def validate_case_review(review, evidence, correspondence_id, work_order_id, *, 
         _clean(review[key]) for key in ("demo_scope", "demo_approved_at", "demo_authority")
     )
     letter_facts, _ = _fact_record(letters) if fixture else ({}, [])
-    if demo_use == "customer" and (
+    if fixture and demo_use == "customer" and (
         not demo_scope or not demo_authority or _date(demo_at) is None
         or not work["order_ref"] or signoff["order_ref"] != work["order_ref"]
         or letter_facts.get("demo_use", "customer") != "customer"
@@ -279,10 +280,17 @@ def bind_case_prose(review, letters, orders, complete=True):
     closure_supported = work["closure_state"] == "recorded" and complete and closure_proof(work, work_cited)
     if work["closure_state"] == "recorded" and not closure_supported:
         work.update(closure_state="unknown", closed_event="", closed_actor="", closed_at="")
-    scope = ""
-    if complete and review["demo_use"] == "customer" and review["samples"] and _has_sample_pairs(review["samples"], work_rows):
+    legacy_scope = ""
+    matched_samples = bool(review["samples"] and _has_sample_pairs(review["samples"], work_rows))
+    if complete and review["demo_use"] == "customer" and matched_samples and review["demo_scope"]:
         demo_cited = _clauses([row for row in letters if row["id"] in review["demo_evidence_ids"]])
-        scope = demo_proof(review, demo_cited, letter_body)
+        legacy_scope = demo_proof(review, demo_cited, letter_body)
+    scope, authorization = assess(review, letters, work_rows, complete, legacy_scope)
+    if scope and not matched_samples:
+        scope = ""
+        authorization["findings"] = [finding for finding in authorization["findings"]
+                                     if finding["kind"] in {"live_access", "review_owner"}]
+        authorization["gaps"].append("核对两份样本的原始工单、工单编号及各自的依据码。")
     if not scope and review["demo_use"] == "customer":
         review.update(demo_use="pending", demo_scope="", demo_approved_at="", demo_authority="",
                       demo_sample_ids=[], samples=[])
@@ -313,6 +321,7 @@ def bind_case_prose(review, letters, orders, complete=True):
                     reason = "有复测或处理更新，原签认未能覆盖更新后的结果。"
                 review.update(determination="blocked", reason=reason, next_owner=owner, next_check=check)
     review["prose_basis"] = bool(scope)
+    review["demo_authorization"] = authorization
     return review
 
 

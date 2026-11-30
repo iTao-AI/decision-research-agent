@@ -46,6 +46,33 @@ const verifiedReadback: NonNullable<WalkthroughView["action"]> = {
 
 afterEach(() => vi.unstubAllGlobals());
 
+test("previews an adopted sample pair without a connector and removes the current preview after a revision change", async () => {
+  const disconnected = { connection: "disabled", kind: null, target_key: null, preflight: null, preview: null, action: null };
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(Response.json({
+      ...disconnected, local_preview: { version: 2, scope: preview.scope, approved_at: preview.approved_at, samples },
+    }))
+    .mockResolvedValueOnce(Response.json({ ...disconnected, local_preview: null }));
+  vi.stubGlobal("fetch", fetcher);
+  const onResearch = vi.fn();
+  const { rerender } = render(<WalkthroughPanel revision={4} onResearch={onResearch} />);
+  const localPreview = within(await screen.findByRole("region", { name: "本地走查预览" }));
+  expect(localPreview.getByRole("heading", { name: "本地走查预览 · V2" })).toBeVisible();
+  expect(localPreview.getByText("仅用于本次对客脱敏走查")).toBeVisible();
+  expect(localPreview.getByText("2026-11-26 15:00")).toBeVisible();
+  const list = within(localPreview.getByRole("list", { name: "适用样本及依据" }));
+  expect(list.getAllByRole("listitem")).toHaveLength(2);
+  expect(list.getByText("SAMPLE-A · 证据 EV-A")).toBeVisible();
+  expect(list.getByText("SAMPLE-B · 证据 EV-B")).toBeVisible();
+  expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "授权创建测试任务" })).not.toBeInTheDocument();
+
+  rerender(<WalkthroughPanel revision={5} onResearch={onResearch} />);
+  expect(await screen.findByText("当前无适用的本地预览，可在阶段评审核对已确认依据。")).toBeVisible();
+  expect(screen.queryByRole("region", { name: "本地走查预览" })).not.toBeInTheDocument();
+  expect(fetcher.mock.calls.map(([url]) => url)).toEqual([endpoint, endpoint]);
+});
+
 test("preflight and explicit authorization gate the one create request, followed by separate readback and confirmation", async () => {
   const calls: string[] = [];
   let view: WalkthroughView = initial;

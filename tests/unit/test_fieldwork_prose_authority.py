@@ -137,3 +137,164 @@ def test_unobserved_pages_cannot_supply_current_authorization_or_closure():
     assert result["determination"] == "authority_unknown"
     assert result["demo_use"] == "pending"
     assert not result["prose_basis"]
+
+
+OLD_SCOPE = "准许在 KL-73Q 工单 11 月 26 日上午走查向客户展示脱敏样本 SL-807 与 SL-812。"
+NEW_SCOPE = "限 KL-73Q 工单 11 月 27 日 14:00 售后走查，准许向客户展示脱敏样本 SL-807 与 SL-812。"
+SIGNED = "2026 年 11 月 19 日 11:40，客户对外资料保管人梅荻依 RD-22 签发新许可 LM-19。"
+REPLACES = "LM-19 仅替代 NL-16 对 KL-73Q 工单这一次指定走查的对客展示限制。"
+CANCELLED = "11 月 26 日原场次已取消，其余用途和材料仍受 NL-16 的限制。"
+INTERNAL = "备查样本 SL-830 仍只供内部排练，未纳入本次对客范围。"
+LIVE = "实时接口仍待客户工控安全值班长书面批准，许可不涉及接口读取。"
+REGISTER = "客户许可登记岗负责核验 RD-22 的有效状态和签发人身份。"
+DELEGATION = "RD-22 指定客户对外资料保管人梅荻签发本单脱敏样本的对客用途许可。"
+AUTHORITY = "2026 年 11 月 13 日 16:20，客户经营负责人签发授权册 RD-22。"
+OLD_SIGNED = "2026 年 11 月 14 日 09:05，客户对外资料保管人梅荻签发许可 FP-14。"
+RESTRICTION = [
+    "2026 年 11 月 16 日 17:30，客户对外资料保管人梅荻签发补充决定 NL-16。",
+    "NL-16 取代 FP-14 在 KL-73Q 工单的对外走查许可。",
+    "取消 11 月 26 日上午的客户场次；这两份脱敏样本仅限团队内部排演。",
+    "任何对客展示须由客户对外资料保管人重新签发许可。",
+]
+
+
+def scoped_permission():
+    _, rows, draft = representative()
+    rows[0]["text"] = "\n".join([
+        "鹤汀冷链运营部现汇总 KL-73Q 工单样本外示申请的签批记录。",
+        *RESTRICTION, AUTHORITY, DELEGATION, REGISTER, CANCELLED, SIGNED, REPLACES, NEW_SCOPE, INTERNAL,
+        OLD_SIGNED, OLD_SCOPE, LIVE, "换班记录访谈按原安排继续，访谈不依赖样本或接口许可。",
+    ])
+    rows[1]["text"] = "\n".join([
+        "KL-73Q 工单对应冷却泵回流总成。", "夜班温度下行时仍有回流量异常，属于未解决的关键遗留。",
+        "样本 SL-807 的脱敏前核验记录为 PV-71。", "样本 SL-812 的脱敏前核验记录为 PV-75。",
+        "样本 SL-830 的脱敏前核验记录为 PV-83，仅留内部备查。",
+    ])
+    review = draft["case_review"]
+    review["signoff"].update(kind="none", order_ref="KL-73Q", authority_owner="客户许可登记岗")
+    review["work_order"].update(
+        order_ref="KL-73Q", scope="冷却泵回流总成", critical_open="yes", critical_owner="换班复验领班顾葵",
+        handling_state="pending", verification_state="pending", closure_state="unrecorded",
+    )
+    review.update(
+        determination="blocked", demo_use="customer", demo_scope=NEW_SCOPE,
+        demo_authority="客户对外资料保管人梅荻", demo_approved_at="2026-11-19T11:40:00+08:00",
+        demo_sample_ids=["SL-807", "SL-812"],
+        samples=[{"sample_id": "SL-807", "evidence_code": "PV-71"}, {"sample_id": "SL-812", "evidence_code": "PV-75"}],
+    )
+    return rows, review
+
+
+def test_scoped_reissue_explains_permission_from_same_run_exact_clauses():
+    from fieldwork.analysis import paired_actions
+
+    rows, raw = scoped_permission()
+    result = validate_case_review(raw, rows, "letter", "order")
+    assert result["demo_use"] == "customer"
+    assert result["determination"] == "blocked"
+    assert result["demo_scope"] == NEW_SCOPE
+    authorization = result["demo_authorization"]
+    assert authorization["gaps"] == [] and authorization["owner"] == "客户许可登记岗"
+    groups = {finding["kind"]: finding for finding in authorization["findings"]}
+    assert set(groups) == {"signer", "time", "scope", "samples", "restrictions", "live_access", "review_owner"}
+    assert SIGNED in {row["quote"] for row in groups["signer"]["citations"]}
+    assert NEW_SCOPE in {row["quote"] for row in groups["scope"]["citations"]}
+    assert {REPLACES, CANCELLED, INTERNAL} <= {row["quote"] for row in groups["restrictions"]["citations"]}
+    assert groups["review_owner"]["citations"] == [{"evidence_id": rows[0]["id"], "quote": REGISTER}]
+    sources = {row["id"]: row["text"] for row in rows}
+    assert all(c["quote"] in sources[c["evidence_id"]] for value in groups.values() for c in value["citations"])
+    items = {item["area"]: item for item in paired_actions({}, rows, result)["items"]}
+    assert items["interview"]["state"] == "proceed"
+    assert items["live_access"]["state"] == "waiting"
+    assert items["live_access"]["owner"] == "客户工控安全值班长"
+    assert items["live_access"]["evidence_ids"] == [rows[0]["id"]]
+
+
+def test_first_scoped_permission_can_be_used_before_the_restriction():
+    rows, raw = scoped_permission()
+    rows[0]["text"] = "\n".join([AUTHORITY, DELEGATION, REGISTER, OLD_SIGNED, OLD_SCOPE, LIVE])
+    raw.update(demo_approved_at="2026-11-14T09:05:00+08:00", demo_scope=OLD_SCOPE)
+    assert validate_case_review(raw, rows, "letter", "order")["demo_use"] == "customer"
+
+
+def test_documented_sample_permission_does_not_require_closure_signoff():
+    rows, raw = scoped_permission()
+    raw["signoff"]["order_ref"] = ""
+    result = validate_case_review(raw, rows, "letter", "order")
+    assert result["determination"] == "blocked" and result["demo_use"] == "customer"
+
+
+@pytest.mark.parametrize(("change", "gap"), [
+    ("extra", "样本"), ("missing_scope", "场次"), ("missing_delegation", "签发"),
+    ("wrong_order", "工单"), ("stale", "限制"), ("conflict", "限制"), ("unnamed_owner", "场次"),
+    ("revoked_duty", "签发"), ("conflicting_grant", "限制"), ("expired_window", "场次"),
+    ("revoked_document", "限制"), ("late_conflict", "限制"), ("other_replacement", "限制"),
+    ("other_order", "工单"), ("other_order_samples", "工单"), ("denied_signer", "签发"),
+    ("not_effective", "签发"), ("after_expiry", "场次"), ("same_day_expiry", "场次"), ("before_effective", "场次"),
+    ("excluded_window", "场次"), ("referenced_window", "场次"),
+])
+def test_unproved_walkthrough_routes_the_specific_gap(change, gap):
+    rows, raw = scoped_permission()
+    if change == "extra":
+        raw["demo_sample_ids"][1] = "SL-830"
+        raw["samples"][1] = {"sample_id": "SL-830", "evidence_code": "PV-83"}
+        raw["demo_scope"] = NEW_SCOPE.replace("SL-812", "SL-830")
+    elif change in {"missing_scope", "unnamed_owner"}:
+        raw["demo_scope"] = ""
+        if change == "unnamed_owner":
+            rows[0]["text"] = rows[0]["text"].replace(REGISTER, "")
+    elif change == "missing_delegation":
+        rows[0]["text"] = rows[0]["text"].replace(DELEGATION, "")
+    elif change == "wrong_order":
+        raw["work_order"]["order_ref"] = raw["signoff"]["order_ref"] = "XX-01"
+    elif change == "stale":
+        raw.update(demo_approved_at="2026-11-14T09:05:00+08:00", demo_scope=OLD_SCOPE)
+    elif change == "conflict":
+        rows[0]["text"] += "\n11 月 19 日 11:40，取消 11 月 27 日 14:00 的对客走查。"
+    elif change == "revoked_duty":
+        rows[0]["text"] += "\nRD-22 已废止。"
+    elif change == "conflicting_grant":
+        rows[0]["text"] = rows[0]["text"].replace(
+            NEW_SCOPE, f"{NEW_SCOPE}\n{NEW_SCOPE.replace('SL-812', 'SL-830')}",
+        )
+    elif change == "expired_window":
+        scope = NEW_SCOPE.replace("11 月 27 日 14:00", "11 月 15 日 14:00")
+        rows[0]["text"] = rows[0]["text"].replace(NEW_SCOPE, scope)
+        raw["demo_scope"] = scope
+    elif change == "revoked_document":
+        rows[0]["text"] += "\n2026 年 11 月 20 日 09:00，现撤销 LM-19。"
+    elif change == "late_conflict":
+        rows[0]["text"] += "\n当前 KL-73Q 工单 11 月 27 日 14:00 的对客走查取消。"
+    elif change == "other_replacement":
+        rows[0]["text"] = rows[0]["text"].replace(
+            REPLACES, REPLACES.replace("这一次指定走查", "11 月 28 日 15:00 这一次指定走查")
+        )
+    elif change == "other_order":
+        scope = NEW_SCOPE.replace(
+            "限 KL-73Q 工单", "适用于 XX-01 工单（KL-73Q 工单只是同批参考）"
+        )
+        rows[0]["text"] = rows[0]["text"].replace(NEW_SCOPE, scope)
+        raw["demo_scope"] = scope
+    elif change == "other_order_samples":
+        rows[1]["text"] = rows[1]["text"].replace("样本 SL-", "XX-01 工单的样本 SL-")
+    elif change == "denied_signer":
+        rows[0]["text"] += "\n客户对外资料保管人梅荻无权签发本次走查的对客样本许可。"
+    elif change == "not_effective":
+        rows[0]["text"] = rows[0]["text"].replace(NEW_SCOPE, f"以下内容仅为项目申请草案，尚未生效。\n{NEW_SCOPE}")
+    elif change == "after_expiry":
+        rows[0]["text"] += "\n本函的适用期限截至 11 月 22 日。"
+    elif change == "same_day_expiry":
+        rows[0]["text"] += "\n本许可有效至 11 月 27 日 10:00。"
+    elif change == "before_effective":
+        rows[0]["text"] += "\n本许可于 11 月 28 日起生效。"
+    elif change in {"excluded_window", "referenced_window"}:
+        suffix = "走查以外" if change == "excluded_window" else "走查的时间"
+        prefix = "除 " if change == "excluded_window" else "参考 "
+        scope = NEW_SCOPE.replace("限 ", prefix).replace("走查，", suffix + "，")
+        rows[0]["text"] = rows[0]["text"].replace(NEW_SCOPE, scope)
+        raw["demo_scope"] = scope
+    result = validate_case_review(raw, rows, "letter", "order")
+    assert result["demo_use"] == "pending" and not result["prose_basis"]
+    auth = result["demo_authorization"]
+    assert any(gap in message for message in auth["gaps"]), auth
+    assert auth["owner"] == ("" if change == "unnamed_owner" else "客户许可登记岗")

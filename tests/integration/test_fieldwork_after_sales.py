@@ -131,9 +131,9 @@ def admit_case(root, case="round-02"):
     table = ObservedTable(root)
     service = FieldworkService(root, lambda _: PairedEvidence(), ReplayAnalysis(), "mke-replay")
 
-    def open_client():
-        current = FieldworkService(root, lambda _: PairedEvidence(), ReplayAnalysis(), "mke-replay")
-        return TestClient(create_app(root, service=current, bitable=table), base_url="http://127.0.0.1:7195")
+    def open_client(adapter=table, analyzer=None):
+        current = FieldworkService(root, lambda _: PairedEvidence(), analyzer or ReplayAnalysis(), "mke-replay")
+        return TestClient(create_app(root, service=current, bitable=adapter), base_url="http://127.0.0.1:7195")
 
     client = open_client()
     letter = upload(client, "客户回函", pdf(case, "correspondence"))
@@ -149,6 +149,42 @@ def analyze_pair(client, letter, order):
 
 def apply_review(client, proposal, decision, feedback=""):
     return client.post(BASE + "/review", json={"proposal_id": proposal["id"], "decision": decision, "feedback": feedback})
+
+
+def test_adopted_local_preview_needs_no_external_target_and_stales_on_new_material(tmp_path):
+    _, open_client, table, letter, order, pdf = admit_case(tmp_path)
+    client = open_client(None)
+    candidate = analyze_pair(client, letter, order)
+    assert client.get(BASE + "/walkthrough").json()["local_preview"] is None
+    assert apply_review(client, candidate, "accept").status_code == 200
+    view = client.get(BASE + "/walkthrough").json()
+    assert view["connection"] == "disabled" and view["preview"] is view["action"] is None
+    assert view["local_preview"]["samples"] == candidate["case_review"]["samples"]
+    original = client.get(BASE + "/exports/2.json").content
+    upload(client, "范围更新", pdf("round-05", "correspondence"), replace=letter)
+    assert client.get(BASE + "/walkthrough").json()["local_preview"] is None
+    assert client.get(BASE + "/exports/2.json").content == original
+    history = client.get(BASE + "/proposals/" + candidate["id"]).json()
+    assert history["case_review"]["demo_scope"] == candidate["case_review"]["demo_scope"]
+    assert table.created == []
+
+
+def test_correcting_an_incomplete_candidate_for_the_same_documents_recovers_an_applicable_preview(tmp_path):
+    from fieldwork.analysis import ReplayAnalysis
+
+    def incomplete(project, evidence):
+        draft = ReplayAnalysis()(project, evidence)
+        draft["case_review"].update(demo_scope="")
+        return draft
+
+    client, open_client, _, letter, order, _ = admit_case(tmp_path)
+    assert apply_review(client, analyze_pair(client, letter, order), "accept").status_code == 200
+    assert client.get(BASE + "/walkthrough").json()["local_preview"]
+    pending = open_client(None, incomplete)
+    assert apply_review(pending, analyze_pair(pending, letter, order), "accept").status_code == 200
+    assert client.get(BASE + "/walkthrough").json()["local_preview"] is None
+    assert apply_review(client, analyze_pair(client, letter, order), "accept").status_code == 200
+    assert client.get(BASE + "/walkthrough").json()["local_preview"]
 
 
 def test_one_durable_intent_independent_readback_and_second_analysis(tmp_path):

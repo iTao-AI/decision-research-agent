@@ -51,7 +51,10 @@ CASE_PROMPT = """输入中的 correspondence 是当前回函，work_order 是当
   closed_ref、closed_scope、closed_at、closed_actor、closed_event（事件编号）、evidence_ids。
   若有具体待补处理或复测，可用 handling_detail、verification_detail 摘录工单原句短段；缺失则留空。
 - demo_use (customer/internal/pending)、demo_scope、demo_approved_at、demo_authority、demo_evidence_ids。
-  这些只用当前回函。对客需明确授权依据、适用工单和批准时点，demo_scope 采用明确的授权范围原文；收到申请、内部排练和撤回均不授权对客。
+  这些只用当前回函。对客需明确有权签发的人、签发时间、工单、场次和两份样本。demo_authority 填原文中的签发角色与姓名，
+  demo_scope 逐字摘录完整适用范围，
+  分行记录时依次摘录场次和样本用途原句。demo_evidence_ids 覆盖签发、职权及范围所在页。样本许可变更只在明确替代的范围内有效。
+  收到申请、内部排练和撤回均不授权对客。无法核对时用 pending，缺项留空。
   demo_sample_ids 是当前明确准许对客展示的两个匿名样本 ID。samples 是和这些 ID 对应的两项
   {sample_id, evidence_code}，精确引用工单样本索引里的代码。无法对应时 samples 用 []，
   无明确授权两个 ID 时两个数组均用 []。同一证据不得冒充两个来源。
@@ -192,7 +195,12 @@ def paired_actions(project, evidence, review, *, fixture=False):
     demo_rows = [row for row in evidence if row["id"] in review["demo_evidence_ids"]]
     prior_rows = [row for row in evidence if row.get("producer_run_id") == "seed"]
     live_owner, live_refs = replay_pending_access(demo_rows, review["work_order"]["order_ref"]) if fixture else ("", [])
-    live_rows = [row for row in demo_rows if row["id"] in live_refs]
+    authorization = review.get("demo_authorization", {})
+    live = next((item for item in authorization.get("findings", []) if item["kind"] == "live_access"), None)
+    if live:
+        live_owner = live["value"]
+        live_refs = [citation["evidence_id"] for citation in live["citations"]]
+    live_rows = [row for row in evidence if row["id"] in live_refs]
     if review["demo_use"] == "customer" and review["samples"]:
         if prepared_pair_matches(project, review["samples"]):
             action = "与售后主管走查两份脱敏样本"
@@ -206,15 +214,16 @@ def paired_actions(project, evidence, review, *, fixture=False):
                        "当前回函的许可范围是内部排练；如需对客展示请另行取得授权。",
                        demo_rows, priority="high")
     else:
-        demo = _action("demo", "核对对客走查及样本范围", "客户 IT",
+        demo = _action("demo", "核对对客走查及样本范围", authorization.get("owner") or "负责角色待核",
                        "当前依据尚不足以安排这对样本的对客走查。", demo_rows,
-                       question="是否允许对客展示这两份脱敏样本？请核实对象、时点和样本标识。", priority="high")
+                       question=" ".join(authorization.get("gaps", []))
+                       or "请核对本次对客走查的适用场次和样本。", priority="high")
     return {
         "headline": demo["action"] + "，实时接口继续待批。",
         "summary": review["reason"] + " 访谈按现有安排独立推进。",
         "items": [
             demo,
-            _action("live_access", "跟进实时告警读取审批", live_owner or "客户 IT（审批人待核实）",
+            _action("live_access", "跟进实时告警读取审批", live_owner or "审批角色待核",
                     "实时读取权限需单独确认。", live_rows or prior_rows or demo_rows,
                     question="是否批准读取实时告警？请确认字段、访问条件和时间。"),
             _action("interview", "继续值班主管访谈", "现场调研负责人",

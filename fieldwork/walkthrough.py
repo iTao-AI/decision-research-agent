@@ -72,6 +72,10 @@ class Walkthrough:
             if restriction["demo_use"] == "customer":
                 grant_seen = True
                 continue
+            # A new validated proposal can correct an incomplete reading of the
+            # exact same correspondence. The prior candidate supplied no newer material.
+            if prior.get("correspondence_id") == ids[0]:
+                continue
             awaiting_reapproval = restriction["demo_use"] == "pending" and (
                 grant_seen or restriction["signoff"]["kind"] == "withdrawn"
             )
@@ -144,13 +148,17 @@ class Walkthrough:
 
     def _view(self, db):
         row = self._row(db)
-        preview = self._preview(self._basis(db)) if row is None and self.adapter is not None else None
+        basis = self._basis(db)
+        preview = self._preview(basis) if row is None else None
+        local_preview = {
+            "version": basis["version"], "scope": basis["scope"], "approved_at": basis["approved_at"],
+            "samples": basis["expected_samples"],
+        } if basis else None
         action = None
         if row is not None:
-            current_basis = self._basis(db) if row["checked_digest"] is None else None
             applicable = self._applicable(db, row) and (
-                row["checked_digest"] is not None or current_basis is not None
-                and current_basis["revision"] == row["basis_revision"]
+                row["checked_digest"] is not None or basis is not None
+                and basis["revision"] == row["basis_revision"]
             )
             action = {
                 **{key: row[key] for key in ("action_id", "target_key", "version", "state", "record_id", "readback_digest")},
@@ -163,6 +171,7 @@ class Walkthrough:
             "kind": self.adapter.kind if self.adapter else None,
             "target_key": self.adapter.target_key if self.adapter else None,
             "preflight": self.check,
+            "local_preview": local_preview,
             "preview": preview,
             "action": action,
         }

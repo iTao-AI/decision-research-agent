@@ -400,6 +400,160 @@ test("resumes actionable confirmed work, previews changes by area and opens the 
   expect(requests).toContain(api + "/proposals/proposal-c");
 });
 
+const permissionText = [
+  "材料监管专员阮宁依登记指令对本单签发。", "签发于 2026 年 11 月 18 日 16:20。",
+  "仅限 QN-92 工单的 11 月 25 日复核会。", "甲方可在该场看到样件 EX-12 与 EX-14。",
+  "EX-16 仅供内部；前次场次取消。", "实时接口仍待客户控制室安全岗书面许可。",
+];
+const permissionLetter = {
+  ...source, id: "ev-letter-2", material_id: "mat-letter-2", title: "客户许可回函",
+  material_version: 3, text: permissionText.join("\n"),
+};
+const caseReview = {
+  determination: "blocked", reason: "复测和客户最终签认仍未完成。",
+  next_owner: "复测负责人", next_check: "确认复测与最终签认。", evidence_ids: [permissionLetter.id],
+  demo_use: "customer", demo_scope: "QN-92 工单 · 11 月 25 日复核会", demo_approved_at: "2026-11-18 16:20",
+  demo_evidence_ids: [permissionLetter.id],
+  samples: [{ sample_id: "EX-12", evidence_code: "CP-2" }, { sample_id: "EX-14", evidence_code: "CP-4" }],
+  signoff: { kind: "none", actor: "", role: "", at: "", scope: "", authority_basis: "" },
+  work_order: {
+    handling_state: "completed", verification_state: "pending", verification_scope: "",
+    critical_open: "yes", critical_detail: "", closed_at: "", closed_actor: "", closed_event: "",
+  },
+  demo_authorization: {
+    findings: [
+      { kind: "signer", value: "阮宁 · 材料监管专员" },
+      { kind: "time", value: "2026-11-18 16:20" },
+      { kind: "scope", value: "QN-92 工单 · 11 月 25 日复核会" },
+      { kind: "samples", value: "EX-12、EX-14" },
+      { kind: "restrictions", value: "EX-16 仅供内部；前次场次取消" },
+      { kind: "live_access", value: "待客户控制室安全岗书面许可" },
+    ].map((finding, index) => ({ ...finding, citations: [{ evidence_id: permissionLetter.id, quote: permissionText[index] }] })),
+    gaps: [], owner: "",
+  },
+};
+const paired = {
+  ...proposal, id: "proposal-letter-2", material_id: permissionLetter.material_id,
+  headline: "按复核会范围准备样件", evidence: [permissionLetter], case_review: caseReview,
+  items: [{ ...proposal.items[0], evidence_ids: [permissionLetter.id] }],
+};
+
+test("shows the written permission beside the candidate and opens its cited frozen evidence for live reread", async () => {
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (url === api) return Response.json({ ...initial, proposal: paired });
+    if (url === api + "/history") return Response.json({ confirmed: [], proposals: [] });
+    if (url === api + "/proposals/proposal-letter-2/evidence/ev-letter-2/live") {
+      return Response.json({ status: "available", frozen: permissionLetter, current: permissionLetter });
+    }
+    throw new Error(`Unexpected request ${url}`);
+  });
+  render(<Fieldwork />);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "核对待确认建议" }));
+
+  const permission = within(screen.getByRole("region", { name: "对客走查许可" }));
+  expect(permission.getByText("文件支持限定展示")).toBeVisible();
+  expect(permission.getByText("阮宁 · 材料监管专员")).toBeVisible();
+  expect(permission.getByText("2026-11-18 16:20")).toBeVisible();
+  expect(permission.getByText("QN-92 工单 · 11 月 25 日复核会")).toBeVisible();
+  expect(permission.getByText("EX-12、EX-14")).toBeVisible();
+  expect(permission.getByText("EX-16 仅供内部；前次场次取消")).toBeVisible();
+  expect(permission.getByText("待客户控制室安全岗书面许可")).toBeVisible();
+  expect(permission.getAllByRole("blockquote").map((quote) => quote.textContent)).toEqual(permissionText);
+  expect(screen.getByRole("button", { name: "采纳整份建议" })).toBeEnabled();
+
+  const citation = permission.getByRole("button", { name: "查看适用工单与场次原文 · 客户许可回函 · 资料版本 3" });
+  await user.click(citation);
+  const drawer = within(screen.getByRole("region", { name: "冻结原句" }));
+  expect(drawer.getByRole("blockquote").textContent).toBe(permissionLetter.text);
+  await user.click(drawer.getByRole("button", { name: "核对当前回读" }));
+  expect(await drawer.findByText("当前回读与此冻结原句一致。")).toBeVisible();
+});
+
+test.each([
+  ["客户许可登记岗", "请客户许可登记岗核实"],
+  ["", "负责角色待核"],
+])("shows the specific missing scope and the documented role (%s)", async (owner, followup) => {
+  const pending = {
+    ...paired,
+    items: [{
+      ...paired.items[0], state: "waiting", action: "核实走查场次",
+      reason: "现有材料缺少核实场次的依据。", owner: owner || "待核实",
+    }],
+    case_review: {
+      ...caseReview, demo_use: "pending", demo_scope: "", demo_approved_at: "", samples: [],
+      demo_authorization: {
+        findings: [caseReview.demo_authorization.findings[5]],
+        gaps: ["回函未写明可对客展示的场次。"], owner,
+      },
+    },
+  };
+  vi.stubGlobal("fetch", async (url: string) => Response.json(url === api + "/history"
+    ? { confirmed: [], proposals: [] } : { ...initial, proposal: pending }));
+  render(<Fieldwork />);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "核对待确认建议" }));
+
+  const permission = within(screen.getByRole("region", { name: "对客走查许可" }));
+  expect(permission.getByText("许可待核实")).toBeVisible();
+  expect(permission.getByText("回函未写明可对客展示的场次。")).toBeVisible();
+  expect(permission.getByText(followup)).toBeVisible();
+  expect(permission.queryByText("文件支持限定展示")).not.toBeInTheDocument();
+});
+
+test("marks a replaced confirmation for review and retains the historical permission and its original reread route", async () => {
+  const archived = { ...paired, status: "accepted" };
+  const confirmed = { ...paired, version: 2, proposal_id: archived.id };
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (url === api) return Response.json({
+      ...initial, confirmed, proposal: archived,
+      materials: [{ id: permissionLetter.material_id, active: false }],
+    });
+    if (url === api + "/history") return Response.json({ confirmed: [confirmed], proposals: [] });
+    if (url === api + "/proposals/proposal-letter-2") return Response.json(archived);
+    if (url === api + "/proposals/proposal-letter-2/evidence/ev-letter-2/live") {
+      return Response.json({ status: "unavailable", frozen: permissionLetter, current: null });
+    }
+    throw new Error(`Unexpected request ${url}`);
+  });
+  render(<Fieldwork />);
+  const user = userEvent.setup();
+  const nav = within(screen.getByRole("navigation", { name: "工作台导航" }));
+  await user.click(nav.getByRole("button", { name: "阶段评审" }));
+  const confirmedPermission = within(await screen.findByRole("region", { name: "对客走查许可" }));
+  expect(confirmedPermission.getByText("上次判断 · 当前待复核")).toBeVisible();
+
+  await user.click(nav.getByRole("button", { name: "交付成果" }));
+  await user.click(await screen.findByRole("button", { name: "查看 V2 安排与依据" }));
+  const archivedPermission = within(await screen.findByRole("region", { name: "对客走查许可" }));
+  expect(archivedPermission.getByText("历史依据 · 文件支持限定展示")).toBeVisible();
+  await user.click(archivedPermission.getByRole("button", { name: "查看适用样本原文 · 客户许可回函 · 资料版本 3" }));
+  const drawer = within(screen.getByRole("region", { name: "冻结原句" }));
+  expect(drawer.getByRole("blockquote").textContent).toBe(permissionLetter.text);
+  await user.click(drawer.getByRole("button", { name: "核对当前回读" }));
+  expect(await drawer.findByText("当前版本无法回读这条原句，仍可核对冻结原句。")).toBeVisible();
+});
+
+test("puts the confirmed permission under review when a newer letter has yet to be analyzed", async () => {
+  const accepted = { ...paired, status: "accepted" };
+  const confirmed = { ...paired, version: 2, proposal_id: accepted.id, correspondence_id: accepted.material_id };
+  vi.stubGlobal("fetch", async (url: string) => Response.json(url === api + "/history"
+    ? { confirmed: [confirmed], proposals: [] }
+    : {
+      ...initial, confirmed, proposal: accepted,
+      materials: [
+        { id: "newer-letter", sha256: "newer", active: true },
+        { id: accepted.material_id, sha256: "accepted", active: true },
+      ],
+    }));
+  render(<Fieldwork />);
+  const user = userEvent.setup();
+  await user.click(within(screen.getByRole("navigation", { name: "工作台导航" }))
+    .getByRole("button", { name: "阶段评审" }));
+  const permission = within(await screen.findByRole("region", { name: "对客走查许可" }));
+  expect(permission.getByText("上次判断 · 当前待复核")).toBeVisible();
+});
+
 test("selects the work order separately from the correspondence", async () => {
   const letter = { id: "letter", title: "客户回函", revision: 1, active: true };
   const order = { id: "order", title: "售后工单", revision: 1, active: true };

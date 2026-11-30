@@ -78,3 +78,15 @@ Immediately before saving a first write intent, DRA rechecks the target
 schema, expected status options and known synthetic row. An existing
 intent remains available for readback without this first-write recheck.
 The remote service can change the table between that check and creation.
+
+A scoped restoration in a current correspondence binds a dated issuance
+and an explicit signing duty to the order, session and indexed sample pair.
+An identified replacement changes only its demonstrated scope. Detected
+conflicts and gaps remain pending and show the responsible role when the
+correspondence establishes it. The review stores verbatim quotes linked to
+the same-run Evidence. Historical reviews keep their original versions.
+
+The walkthrough service may project a read-only local preview from the
+current adopted basis with no configured external provider. It carries
+the scope and expected sample codes. External preview and authorization
+still require the opted-in target and existing preflight and write rules.

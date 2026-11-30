@@ -52,12 +52,23 @@ export interface Decision {
   work_order_id?: string;
 }
 
+export interface DemoAuthorization {
+  findings: {
+    kind: "signer" | "time" | "scope" | "samples" | "restrictions" | "live_access" | "review_owner";
+    value: string;
+    citations: { evidence_id: string; quote: string }[];
+  }[];
+  gaps: string[];
+  owner: string;
+}
+
 export interface CaseReview {
   determination: "batch_only" | "closable" | "blocked" | "authority_unknown" | "closed" | "pending";
   reason: string;
   next_owner: string;
   next_check: string;
   evidence_ids: string[];
+  demo_authorization?: DemoAuthorization;
   demo_use: "customer" | "internal" | "pending";
   demo_scope: string;
   demo_approved_at: string;
@@ -145,6 +156,7 @@ export interface WalkthroughView {
   kind: "feishu" | "sandbox" | null;
   target_key: string | null;
   preflight: (ProviderReceipt & {ok: boolean}) | null;
+  local_preview?: { version: number; scope: string; approved_at: string; samples: Sample[] } | null;
   preview: {
     preview_id: string; target_key: string; version: number; scope: string; approved_at: string; fields: Record<string, string>;
   } | null;

@@ -107,6 +107,7 @@ function Walkthrough({ onResearch }: Pick<Props, "onResearch">) {
 
   const connectionEnabled = view?.connection === "enabled";
   const action = view?.action;
+  const localPreview = view?.local_preview;
   const preview = view?.preview;
   const readyToAuthorize = connectionEnabled && view.preflight?.ok && preview?.target_key === view.target_key;
   const canQuery = connectionEnabled && action?.target_key === view.target_key;
@@ -127,6 +128,14 @@ function Walkthrough({ onResearch }: Pick<Props, "onResearch">) {
     {!view && error && <button className="fw-secondary" type="button" disabled={Boolean(busy)}
       onClick={() => void perform("正在读取走查任务。", fieldworkApi.walkthrough, false)}>重新读取工作台</button>}
 
+    {localPreview && <section className="fw-local-preview" aria-label="本地走查预览">
+      <h3>本地走查预览 · V{localPreview.version}</h3>
+      <p className="fw-muted">客户许可签发时间 <strong>{localPreview.approved_at}</strong></p>
+      <p className="fw-muted">适用范围 <strong>{localPreview.scope}</strong></p>
+      <SampleList label="适用样本及依据" samples={localPreview.samples} />
+    </section>}
+    {localPreview === null && <p className="fw-muted">当前无适用的本地预览，可在阶段评审核对已确认依据。</p>}
+
     {view && !connectionEnabled && <p className="fw-muted">
       外部连接未启用。已登记的任务可回查。
     </p>}
@@ -144,11 +153,11 @@ function Walkthrough({ onResearch }: Pick<Props, "onResearch">) {
     {view?.preflight && <Receipt title="预检回执" receipt={view.preflight} />}
 
     {connectionEnabled && !preview && !action && <p className="fw-muted">
-      当前没有可外发的走查任务。符合范围的对客签认经阶段评审采纳后，可在这里核对外发内容。
+      当前没有可外发的走查任务。核实范围并采纳走查建议后，可在这里核对外发内容。
     </p>}
     {preview && <>
       <p className="fw-muted"><strong>待授权外发 · V{preview.version}</strong></p>
-      <p className="fw-muted">签认时间 <strong>{preview.approved_at}</strong></p>
+      <p className="fw-muted">客户许可签发时间 <strong>{preview.approved_at}</strong></p>
       <p className="fw-muted">适用范围 <strong>{preview.scope}</strong></p>
       <Fields fields={preview.fields} />
       <div className="fw-buttons">

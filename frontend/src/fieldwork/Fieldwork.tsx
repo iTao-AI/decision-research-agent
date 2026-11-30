@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent, MouseEvent, ReactNode } from "react";
 
 import { FieldworkRequestError, fieldworkApi } from "./fieldworkClient";
-import type { Area, Confirmed, Decision, Evidence, History, Item, LiveEvidence, Mode, Project, Proposal, ProposalStatus } from "./fieldworkClient";
+import type { Area, Confirmed, Decision, DemoAuthorization, Evidence, History, Item, LiveEvidence, Mode, Project, Proposal, ProposalStatus } from "./fieldworkClient";
 import { WalkthroughPanel } from "./WalkthroughPanel";
 import "./fieldwork.css";
 
@@ -30,7 +30,7 @@ const phases = [
   { name: "受控试点", status: "待验证" },
   { name: "交付复盘", status: "待开发" },
 ];
-type ReviewReason = "replaced" | "proposal";
+type ReviewReason = "replaced" | "proposal" | "new-material";
 
 function affectedAreas(project: Project) {
   const result = new Map<Area, ReviewReason>();
@@ -39,6 +39,12 @@ function affectedAreas(project: Project) {
   const interviewEvidence = project.confirmed.evidence.find((entry) =>
     entry.material_id === "seed_interview" && entry.producer_run_id === "seed");
   const candidate = project.proposal;
+  const letterIndex = project.materials.findIndex((material) => material.id === project.confirmed.correspondence_id);
+  const pairedMaterials = project.materials.filter((material) =>
+    [project.confirmed.correspondence_id, project.confirmed.work_order_id].includes(material.id));
+  const hasNewMaterial = project.confirmed.case_review && letterIndex > 0 &&
+    project.materials.slice(0, letterIndex).some((material) =>
+      material.active && !pairedMaterials.some((selected) => material.sha256 === selected.sha256));
   const newEvidence = new Set(candidate?.status === "pending"
     && project.materials.some((material) => material.active && material.id === candidate.material_id)
     && !project.confirmed.evidence.some((entry) => entry.material_id === candidate.material_id)
@@ -52,6 +58,10 @@ function affectedAreas(project: Project) {
       interviewEvidence && confirmed.evidence_ids.includes(interviewEvidence.id);
     if (!independentInterview && confirmed.evidence_ids.some((id) => replacedEvidence.has(id))) {
       result.set(confirmed.area, "replaced");
+      continue;
+    }
+    if (confirmed.area === "demo" && hasNewMaterial) {
+      result.set(confirmed.area, "new-material");
       continue;
     }
     if (confirmed.area === "interview" || newEvidence.size === 0) continue;
@@ -135,6 +145,65 @@ function CaseReviewCard({ decision, proposal, openEvidence }: {
   </section>;
 }
 
+const authorizationLabels: Record<DemoAuthorization["findings"][number]["kind"], string> = {
+  signer: "签发人及权限",
+  time: "签发时间",
+  scope: "适用工单与场次",
+  samples: "适用样本",
+  restrictions: "仍有效的限制",
+  live_access: "实时接口",
+  review_owner: "许可复核",
+};
+
+const demoPermissionLabels = {
+  customer: "文件支持限定展示",
+  internal: "仅限内部使用",
+  pending: "许可待核实",
+};
+
+function AuthorizationReview({ decision, proposal, openEvidence, context = "current" }: {
+  decision: Decision; proposal: string | null; openEvidence: OpenEvidence;
+  context?: "current" | "needs-review" | "historical";
+}) {
+  const review = decision.case_review;
+  const authorization = review?.demo_authorization;
+  if (!review || !authorization) return null;
+
+  const { findings, gaps, owner } = authorization;
+  const evidence = new Map(decision.evidence.map((row) => [row.id, row]));
+  const permission = demoPermissionLabels[review.demo_use];
+  const status = context === "historical" ? `历史依据 · ${permission}` :
+    context === "needs-review" ? "上次判断 · 当前待复核" : permission;
+  const needsCheck = context === "needs-review" || (context === "current" && review.demo_use === "pending");
+
+  return <section className="fw-authorization" aria-label="对客走查许可">
+    <div className="fw-card-title">
+      <h3>对客走查许可</h3><Badge tone={needsCheck ? "amber" : "neutral"}>{status}</Badge>
+    </div>
+    {(gaps.length > 0 || review.demo_use === "pending") && <div className="fw-authorization-gaps">
+      <strong>{owner ? `请${owner}核实` : "负责角色待核"}</strong>
+      {gaps.length > 0 && <ul aria-label="待核事项">{gaps.map((gap) => <li key={gap}>{gap}</li>)}</ul>}
+    </div>}
+    <ul className="fw-authorization-findings">
+      {findings.map(({ kind, value, citations }, index) => <li key={`${kind}/${index}`}>
+        <p><strong>{kind === "restrictions" && needsCheck ? "待复核的限制" : authorizationLabels[kind]}</strong> {value}</p>
+        {citations.map(({ evidence_id, quote }) => {
+          const entry = evidence.get(evidence_id);
+          if (!entry) return null;
+          const source = `${entry.title} · 资料版本 ${entry.material_version ?? entry.revision}`;
+          return <div className="fw-authorization-source" key={`${evidence_id}/${quote}`}>
+            <blockquote>{quote}</blockquote>
+            <button type="button" className="fw-citation" aria-label={`查看${authorizationLabels[kind]}原文 · ${source}`}
+              onClick={(event) => openEvidence(entry, proposal, event)}>
+              <span aria-hidden="true">↳</span> {source}
+            </button>
+          </div>;
+        })}
+      </li>)}
+    </ul>
+  </section>;
+}
+
 function DecisionItems({ decision, proposal, openEvidence, affected, pending = false, archived = false }: {
   decision: Decision; proposal: string | null; openEvidence: OpenEvidence; affected?: ReadonlyMap<Area, ReviewReason>;
   pending?: boolean; archived?: boolean;
@@ -157,7 +226,8 @@ function DecisionItems({ decision, proposal, openEvidence, affected, pending = f
         </div>
         <Badge tone={archived || (canProceed && pending) ? "neutral" : canProceed ? "green" : "amber"}>
           {archived ? (canProceed ? "当时可继续" : "当时待确认") : reviewReason === "replaced" ? "依据已替代，待复核" :
-            reviewReason === "proposal" ? "新建议有变化，待复核" : canProceed ? (pending ? "建议继续" : "可继续") : "待确认"}
+            reviewReason === "new-material" ? "有新资料，待复核" : reviewReason === "proposal" ? "新建议有变化，待复核" :
+              canProceed ? (pending ? "建议继续" : "可继续") : "待确认"}
         </Badge>
       </li>;
     })}
@@ -595,6 +665,7 @@ export default function Fieldwork() {
   const needsReview = (affected?.size ?? 0) !== 0;
   const hasReplacement = affected && [...affected.values()].includes("replaced");
   const reviewNotice = hasReplacement ? "部分依据已替代，相关安排待复核。" :
+    affected?.get("demo") === "new-material" ? "有更新资料待核对，走查许可的当前适用性待复核。" :
     needsReview ? "待评审建议涉及相关安排，适用性待复核。" : "";
 
   function navLink(key: Page) {
@@ -654,7 +725,7 @@ export default function Fieldwork() {
               <p className="fw-judgement-label"><span aria-hidden="true">✧</span> {pending ? "Agent 下一步判断 · 待确认" : needsReview ? "上次确认判断 · 部分依据待复核" : "当前已确认判断"}</p>
               <h2>{shownDecision.headline}</h2>
               <p className="fw-judgement-summary">{!pending && needsReview
-                ? "部分资料已替代，请分析当前版本。行动队列仍显示可独立推进的工作。"
+                ? `${reviewNotice}行动队列仍显示可独立推进的工作。`
                 : shownDecision.summary}</p>
               <div className="fw-buttons">
                 <button className="fw-lime" type="button" onClick={() => go(pending ? "review" : "inbox")}>
@@ -728,6 +799,8 @@ export default function Fieldwork() {
             {!historical && <section className="fw-card fw-padded">
               <div className="fw-card-title"><Badge>V{confirmed.version} 已确认</Badge></div>
               <h2>{confirmed.headline}</h2><p className="fw-muted">{confirmed.summary}</p>
+              <AuthorizationReview decision={confirmed} proposal={confirmed.proposal_id} openEvidence={openEvidence}
+                context={affected?.has("demo") || intakePending ? "needs-review" : "current"} />
               <CaseReviewCard decision={confirmed} proposal={confirmed.proposal_id} openEvidence={openEvidence} />
               <DecisionItems decision={confirmed} proposal={confirmed.proposal_id} openEvidence={openEvidence} affected={affected} />
             </section>}
@@ -745,6 +818,8 @@ export default function Fieldwork() {
                   {snapshotVersion ? `V${snapshotVersion} 确认快照` : historical ? `历史建议 · ${proposalStatuses[reviewed.status]}` : proposalStatuses[reviewed.status]}</Badge>
                   <small>{modes[reviewed.mode]}</small></div>
                 <h2>{reviewed.headline}</h2><p className="fw-muted">{reviewed.summary}</p>
+                <AuthorizationReview decision={reviewed} proposal={reviewed.id} openEvidence={openEvidence}
+                  context={historical || reviewed.status === "returned" || reviewed.status === "superseded" ? "historical" : "current"} />
                 <CaseReviewCard decision={reviewed} proposal={reviewed.id} openEvidence={openEvidence} />
                 {reviewed.status === "returned" && !historical && <p className="fw-muted">已确认安排仍为 V{confirmed.version}。</p>}
                 <DecisionItems decision={reviewed} proposal={reviewed.id} openEvidence={openEvidence}

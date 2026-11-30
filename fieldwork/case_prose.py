@@ -17,6 +17,11 @@ _AUDIENCE = r"(?:(?:向|对|面向|给|供)(?:本次)?(?:客户方|客户)|对�
 _ASSET_USE = r"(?:展示|演示|使用|出示|提供)"
 _WORK_AREA = re.compile(r"全(?:单|部|范围)|本(?:工)?单(?:全范围|全部)|整单|所有(?:工位|班次|点位)|白班和夜班")
 _CHECK = re.compile(r"复测|复验|测试|验证|核验")
+_CHECK_TITLE = re.compile(
+    r"(?:售后|设备|工单)?(?:(?:维修|处理)(?:与|及))?(?:复测|复验|测试|验证|核验)(?:记录|报告)"
+)
+_CHECK_TASK_SCOPE = re.compile(r"(?:更换|维修|修复|调整|安装|处理)[\w-]+?(?:并|及)(?:复测|复验|测试|验证|核验)[\w-]+")
+_CHECK_STATE = re.compile(r"已|未|待|仍|尚|仅|不|失败|异常|通过|完成|结果|结论")
 _OPEN_AREA = re.compile(r"遗留|异常|待处理|待维修|待复测|撤回|重新打开|重开|重新受理")
 _SIGN = re.compile(r"签认|签署|验收|签字|签收|终验")
 _REF = re.compile(r"(?<![A-Za-z0-9_-])[A-Za-z][A-Za-z0-9]*-[A-Za-z0-9-]+(?![A-Za-z0-9_-])")
@@ -305,11 +310,15 @@ def work_proof(work, cited, current, signed_at):
     scope = r"(?:全范围|全单|整单|全部点位|白班和夜班全范围|各班次)"
     performed = re.compile(rf"(?:{verifier})?(?:已|正式)?(?:完成|进行了){scope}(?:复测|复验|验证|核验)")
     replaces = any(_REPLACES.fullmatch(line) for line in cited)
+    order_header = f"工单{_compact(work['order_ref'])}:"
+    first_order_line = next((index for index, line in enumerate(current) if line.startswith(order_header)), -1)
+    topic = current[first_order_line].removeprefix(order_header) if first_order_line >= 0 else ""
+    scope_only = _CHECK_TASK_SCOPE.fullmatch(topic) and not _CHECK_STATE.search(topic)
     unresolved_checks = [
-        line for line in current if _CHECK.search(line)
+        line for index, line in enumerate(current) if _CHECK.search(line)
         and not (_passed(line) or performed.fullmatch(_without_clock(line))
-                 or line.startswith("工单" + _compact(work["order_ref"]) + ":")
-                 or line.startswith("工单" + _compact(work["order_ref"]) + "：")
+                 or (index + 1 == first_order_line and _CHECK_TITLE.fullmatch(line))
+                 or (index == first_order_line and scope_only)
                  or _REPLACES.fullmatch(line)
                  or (replaces and any(_prior_to(line, check) for check in checks)))
     ]

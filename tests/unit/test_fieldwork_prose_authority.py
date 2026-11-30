@@ -60,12 +60,36 @@ def test_negated_delegation_does_not_establish_final_signoff():
     assert result["demo_use"] == "customer"
 
 
-def test_later_failed_retest_blocks_old_clearance():
+@pytest.mark.parametrize("retest", ["11 月 27 日 17:30，夜班复测不通过。", "工单 AS-26-041：夜班复测不通过。"])
+def test_later_failed_retest_blocks_old_clearance(retest):
     _, rows, raw = representative()
-    rows[1]["text"] += "\n11 月 27 日 17:30，夜班复测不通过。"
+    rows[1]["text"] += "\n" + retest
     result = validate_case_review(raw["case_review"], rows, "letter", "order")
     assert result["determination"] == "blocked"
     assert result["work_order"]["verification_state"] == "unknown"
+
+
+@pytest.mark.parametrize("description", ["夜班复测不通过", "更换工位读头并核验未通过"])
+def test_order_identity_cannot_hide_an_adverse_retest(description):
+    _, rows, raw = representative()
+    _, body = rows[1]["text"].split("\n", 1)
+    rows[1]["text"] = f"工单 AS-26-041：{description}。\n{body}"
+    result = validate_case_review(raw["case_review"], rows, "letter", "order")
+    assert result["determination"] == "blocked"
+    assert result["work_order"]["verification_state"] == "unknown"
+
+
+@pytest.mark.parametrize(("opening", "determination"), [
+    ("售后维修与复验记录", "closable"),
+    ("售后维修与复验记录（夜班待复验）", "blocked"),
+    ("售后维修与复验记录；夜班仍待完成", "blocked"),
+    ("售后维修与复验记录\n夜班复验仍待完成", "blocked"),
+])
+def test_opening_retest_title_does_not_supply_or_obscure_a_result(opening, determination):
+    _, rows, raw = representative()
+    rows[1]["text"] = opening + "\n" + rows[1]["text"]
+    result = validate_case_review(raw["case_review"], rows, "letter", "order")
+    assert result["determination"] == determination
 
 
 def test_authorship_and_scope_are_linked_even_when_date_follows_subject():

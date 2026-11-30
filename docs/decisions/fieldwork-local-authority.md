@@ -67,8 +67,10 @@ correspondence when its effective time cannot be established.
 The live analyst receives the paired business prose without fixture-control
 lines. Positive conclusions depend on direct, bounded document assertions
 for the relevant sign-off, scope, completion, and actual closure event.
-Exact MKE binding establishes where a statement came from. Unrecognized or
-conflicting statements remain for the named role to verify. The first
+Exact MKE binding establishes where a statement came from. The application
+recognizes a limited set of document forms and routes detected gaps and
+contradictions to the named role. An order heading establishes context;
+verification requires a separate result for the matching scope. The first
 outbound write additionally requires the current prose to support the
 signer's scope and sample pair. Replay labels do not provide this authority.
 

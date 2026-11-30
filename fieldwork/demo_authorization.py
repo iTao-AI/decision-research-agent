@@ -30,6 +30,8 @@ _ADVERSE = re.compile(r"不(?:得|予|再|可|允许)|未(?:纳入|授权|授予
 _UNCERTAIN = re.compile(r"未|不得|不予|不能|取消|撤销|待定|若|如果|视情况|草案|请示|拟|仅供|仅限内部")
 _HISTORICAL = re.compile(r"历史(?:档案|记录|回函)|此前.{0,10}(?:节录|摘录)|仅作.{0,10}(?:存档|参考)")
 _DENIED_DUTY = re.compile(r"无权|没有.{0,8}(?:职权|权限)|已免除|不归|不再.{0,8}(?:负责|签发)|撤销.{0,8}(?:职权|权限)")
+_CURRENT_PERMISSION = r"(?:本函|本许可|该许可|本次授权)"
+_REVOKED = re.compile(rf"{_CURRENT_PERMISSION}(?:已|现|正式)?(?:撤销|撤回|作废|废止|失效)")
 _ALLOW = r"(?:允许|同意|批准|准许|准予|核准|授权|许可|可|准)"
 _AUDIENCE = r"(?:(?:向|对|面向|面对|给|供)(?:本次)?(?:客户方|客户)|当客户面|在客户面前)"
 _DISPLAY = r"(?:展示|出示|演示|呈示|呈现|提供|使用|播放|讲解)"
@@ -257,7 +259,7 @@ def _conflicts(lines, records, record, relations, selected, order, ids):
         text = line.text
         if line in selected or index in record_at or line in restrictions:
             continue
-        if not _ACTIVITY.search(text) and not _code_in(record.code, text) and not (
+        if not _ACTIVITY.search(text) and not _REVOKED.search(text) and not _code_in(record.code, text) and not (
             _ADVERSE.search(text) and ("客户" in text or any(_code_in(code, text) for code in superseded))
         ):
             continue
@@ -308,13 +310,17 @@ def _session_limits(event, year):
     return _time_range(event, year), _time_range(event, year, upper=True)
 
 
-def _outside_validity(lines, record, event):
-    start, end = _session_limits(event, record.stamp.year)
-    subject = rf"(?:本函|本许可|该许可|{re.escape(record.code)})"
+def _outside_validity(lines, code, year, event):
+    subject = rf"(?:{_CURRENT_PERMISSION}|{re.escape(code)})" if code else _CURRENT_PERMISSION
     for line in lines:
         expires = re.search(rf"{subject}[^，]{{0,16}}(?:截至|截止至|有效至){_WINDOW_CLOCK}", line.text)
         starts = re.search(rf"{subject}[^，]{{0,12}}?(?:自|从|于){_WINDOW_CLOCK}(?:起)?生效", line.text)
+        if not expires and not starts:
+            continue
+        if not event:
+            return line
         try:
+            start, end = _session_limits(event, year)
             if (expires and end > _time_range(expires, start.year, upper=True)
                     or starts and start < _time_range(starts, start.year)):
                 return line
@@ -432,15 +438,6 @@ def assess(review, letters, order_rows, complete, legacy_scope):
     if gaps or review["demo_use"] != "customer":
         return "", explanation
 
-    if legacy_scope:
-        matched = [line for line in lines if line.evidence_id in cited and legacy_scope in line.text]
-        actor = re.split(r"依照|依据|依|（|\(", _compact(review["demo_authority"]), maxsplit=1)[0]
-        signed = [line for line in lines if line.evidence_id in cited
-                  and (body := _at(line.text, stamp)) and body.startswith(actor)]
-        if matched and signed:
-            _add_grant(findings, review, order_rows, signed, matched, [], [])
-        return legacy_scope, explanation
-
     work_lines = _clauses(order_rows)
     sample_lines = [line for line in work_lines if any(
         all(_code_in(value, line.text) for value in sample.values()) for sample in review["samples"]
@@ -449,6 +446,24 @@ def assess(review, letters, order_rows, complete, legacy_scope):
             or any(_order_identifiers(line.text) - {order} for line in sample_lines)):
         gaps.append("工单编号与工单原文不一致。")
         return "", explanation
+    if legacy_scope:
+        matched = [line for line in lines if line.evidence_id in cited and legacy_scope in line.text]
+        actor = re.split(r"依照|依据|依|（|\(", _compact(review["demo_authority"]), maxsplit=1)[0]
+        signed = [line for line in lines if line.evidence_id in cited
+                  and (body := _at(line.text, stamp)) and body.startswith(actor)]
+        revoked = [line for line in lines if _REVOKED.search(line.text) or (
+            actor in line.text and _DENIED_DUTY.search(line.text)
+        )]
+        event = _SESSION.search(legacy_scope) or re.search(_WINDOW_CLOCK, legacy_scope)
+        invalid_window = _outside_validity(lines, "", stamp.year, event)
+        if revoked or invalid_window:
+            gaps.append("回函载有撤销、职权变更或适用期限限制，请核对当前场次。")
+            findings.append(_finding("restrictions", "待核对的许可限制", revoked or [invalid_window]))
+            return "", explanation
+        if matched and signed:
+            _add_grant(findings, review, order_rows, signed, matched, [], [])
+        return legacy_scope, explanation
+
     records = _records(lines, stamp.year)
     signed = [record for record in records if record.actor == _compact(review["demo_authority"])
               and _at(lines[record.index].text, stamp)]
@@ -501,7 +516,7 @@ def assess(review, letters, order_rows, complete, legacy_scope):
     if session_start < record.stamp:
         gaps.append("走查场次可能早于许可签发，请核实场次时间。")
         return "", explanation
-    invalid_window = _outside_validity(lines, record, event)
+    invalid_window = _outside_validity(lines, record.code, record.stamp.year, event)
     if invalid_window:
         gaps.append("走查场次超出回函明确载明的适用期限。")
         findings.append(_finding("restrictions", "走查场次超出适用期限", [invalid_window]))

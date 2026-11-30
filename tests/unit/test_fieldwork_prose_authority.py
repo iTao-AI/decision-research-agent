@@ -139,6 +139,18 @@ def test_unobserved_pages_cannot_supply_current_authorization_or_closure():
     assert not result["prose_basis"]
 
 
+@pytest.mark.parametrize("change", ["revoked", "expired", "another_order"])
+def test_legacy_grant_keeps_the_same_basic_preview_boundaries(change):
+    _, rows, raw = representative()
+    if change == "another_order":
+        rows[1]["text"] = rows[1]["text"].replace("AS-26-041", "XX-34")
+    else:
+        rows[0]["text"] += "\n" + {
+            "revoked": "本许可撤销。", "expired": "本许可有效至 12 月 1 日。",
+        }[change]
+    assert validate_case_review(raw["case_review"], rows, "letter", "order")["demo_use"] == "pending"
+
+
 OLD_SCOPE = "准许在 KL-73Q 工单 11 月 26 日上午走查向客户展示脱敏样本 SL-807 与 SL-812。"
 NEW_SCOPE = "限 KL-73Q 工单 11 月 27 日 14:00 售后走查，准许向客户展示脱敏样本 SL-807 与 SL-812。"
 SIGNED = "2026 年 11 月 19 日 11:40，客户对外资料保管人梅荻依 RD-22 签发新许可 LM-19。"

@@ -1,3 +1,7 @@
+import type { ReportLanguage } from "../apiClient";
+import { parseResearchFindings, type ResearchFindingsResponse, type ResearchQuestion } from "../researchFindings";
+import { parseRunProjection, parseRunResult, type RunProjection, type RunResultResponse } from "../runProjection";
+
 export type Mode = "replay" | "mke-replay" | "live";
 export type Area = "demo" | "live_access" | "interview";
 export type ProposalStatus = "pending" | "accepted" | "returned" | "superseded";
@@ -169,7 +173,64 @@ export interface WalkthroughView {
   } | null;
 }
 
-export class FieldworkRequestError extends Error {}
+export type SupplementalRequest = {
+  query: string;
+  profile_id: "generic-evidence-report";
+  scope: { questions: readonly ResearchQuestion[]; report_language: ReportLanguage };
+};
+
+export type ResearchAssessment = {
+  decision: "keep" | "follow_up";
+  note: string;
+  owner: string;
+  finding_ids: readonly string[];
+  artifact_id: string;
+  content_hash: string;
+};
+
+export type ResearchFollowUp = { note: string; owner: string };
+
+type ResearchIndexRow = {
+  id: string;
+  version: number;
+  revision: number;
+  status: "draft" | "uncertain" | "accepted";
+  applicable: boolean;
+};
+
+type ResearchIndex = { active_id: string | null; records: ResearchIndexRow[] };
+
+export type SupplementalResearch = ResearchIndexRow & {
+  action: Item;
+  proposal_id: string | null;
+  evidence: Evidence[];
+  connection: "ready" | "unavailable" | "changed" | "unconfigured";
+  request: SupplementalRequest | null;
+  run_id: string | null;
+  run: RunProjection | null;
+  findings: ResearchFindingsResponse | null;
+  result: RunResultResponse | null;
+  assessment: ResearchAssessment | null;
+  follow_up?: ResearchFollowUp | null;
+};
+
+type ResearchWire = Omit<SupplementalResearch, "run" | "findings" | "result"> & {
+  run: unknown; findings: unknown; result: unknown;
+};
+
+function parseSupplementalResearch(value: ResearchWire): SupplementalResearch {
+  const { run_id: id, run, findings, result } = value;
+  return {
+    ...value,
+    run: id && run != null ? parseRunProjection(run, id) : null,
+    findings: id && findings != null ? parseResearchFindings(findings, id) : null,
+    result: id && result != null ? parseRunResult(result, id) : null,
+  };
+}
+
+export class FieldworkRequestError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
 
 const base = "/api/fieldwork/projects/northstar";
 
@@ -177,7 +238,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(base + path, { ...init, redirect: "error" });
   if (!response.ok) {
     const payload = await response.json().catch(() => null) as { detail?: { message?: string } } | null;
-    throw new FieldworkRequestError(payload?.detail?.message || "工作台暂时无法完成操作。");
+    throw new FieldworkRequestError(payload?.detail?.message || "工作台暂时无法完成操作。", response.status);
   }
   return response.json() as Promise<T>;
 }
@@ -191,6 +252,17 @@ function post<T = Project>(path: string, body: object) {
 }
 
 export const fieldworkApi = {
+  researchIndex: (signal?: AbortSignal) => request<ResearchIndex>("/research", { signal }),
+  research: async (id: string, signal?: AbortSignal) =>
+    parseSupplementalResearch(await request<ResearchWire>(`/research/${encodeURIComponent(id)}`, { signal })),
+  submitResearch: async (id: string, questions: readonly ResearchQuestion[], report_language: ReportLanguage) =>
+    parseSupplementalResearch(await post<ResearchWire>(`/research/${encodeURIComponent(id)}/submit`, { questions, report_language })),
+  retryResearch: async (id: string) =>
+    parseSupplementalResearch(await post<ResearchWire>(`/research/${encodeURIComponent(id)}/retry`, {})),
+  assessResearch: async (id: string, value: ResearchAssessment & { revision: number }) =>
+    parseSupplementalResearch(await post<ResearchWire>(`/research/${encodeURIComponent(id)}/assessment`, value)),
+  recordResearchFollowUp: async (id: string, value: ResearchFollowUp & { revision: number }) =>
+    parseSupplementalResearch(await post<ResearchWire>(`/research/${encodeURIComponent(id)}/follow-up`, value)),
   project: (signal?: AbortSignal) => request<Project>("", { signal }),
   history: () => request<History>("/history"),
   proposal: (id: string) => request<Proposal>(`/proposals/${encodeURIComponent(id)}`),

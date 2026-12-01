@@ -54,6 +54,58 @@ the affected plan and the latest delivery for review. The previous confirmed
 snapshot and HTML remain available with their original content and fingerprints.
 The field investigation still shows independently supported work that can continue.
 
+## Start supplemental public research from an action
+
+The after-sales project offers a research draft from a confirmed action to
+walk through prepared samples. The action uses the original customer reply,
+work order and confirmed feedback in Fieldwork. A separate Research service
+receives the public-method questions that the operator reviews on the draft.
+
+Run the Research API as an explicit public-only deployment with a new,
+dedicated SQLite path. Provide the selected model endpoint and credential,
+the Tavily credential, and no private connectors, tracing or provider proxies
+in that process. Leave the Research API secret unset for this loopback-only
+connection. Keep provider credentials in the operator's private service environment.
+For a local HTTP model fixture, use an explicit loopback address. An
+independently configured general Research service can continue on its own
+port and database.
+
+```sh
+DECISION_RESEARCH_AGENT_PUBLIC_RESEARCH=true \
+DECISION_RESEARCH_AGENT_DB_PATH=/absolute/path/to/public-research.sqlite3 \
+LLM_FALLBACK_MODEL=disabled \
+  python -m uvicorn api.server:app --host 127.0.0.1 --port 8761 --no-proxy-headers
+
+PYTHON_DOTENV_DISABLED=1 python -m fieldwork.web \
+  --root output/fieldwork-demo --research-api http://127.0.0.1:8761
+```
+
+1. In the action queue, open the research draft from the confirmed sample
+   walkthrough. Review the local evidence separately from the question set
+   and report language the Research service will receive. Edit only the
+   public-method questions, then check the outbound preview and submit.
+2. Return to the action while research runs. Reopen the linked report to
+   read native findings and citations. Compare them with the separately
+   shown business facts. State how a finding applies and name the role to
+   consult if the evidence is insufficient.
+3. Reopen the action after refresh or restart with the same two databases.
+   The judgment and its basis persist. A changed project revision moves
+   the prior judgment into history and requires a new applicability check.
+
+Use **保存待核事项** to record a question and the role who can answer it
+even before submitting research or while the Research service is unavailable.
+The follow-up stays in Fieldwork, alongside any later research judgment.
+
+If the starting reply was lost, use the draft's explicit retry against the
+same Research store. Returning to the action, refreshing, or opening a
+report does not submit another run. Research availability is shown separately
+from the business action. For formal changes, use the established Fieldwork
+review. Saving a research judgment does not authorize any external write.
+Stop the Research service for database maintenance. Moving or replacing its
+SQLite file changes the identity used for retry on startup. Reconcile
+outstanding requests before any backup restore. Overwriting an existing
+database file in place can preserve its identity and is unsupported.
+
 ### Resume the same project after a new reply
 
 1. In a fresh replay, submit and analyze the PDF from
@@ -140,6 +192,11 @@ All routes below are relative to `/api/fieldwork/projects/northstar`.
 | `POST /walkthrough/authorize` | JSON `{preview_id, authorized: true}`. Authorize the exact decision revision, target and payload. Save one durable create intent before contacting the provider. Repeating it reads the existing intent. |
 | `POST /walkthrough/reconcile` | JSON `{action_id}`. Search the configured original table for the exact action. Record ambiguity without creating another row. |
 | `POST /walkthrough/confirm` | JSON `{action_id, readback_digest, verified: true}`. Confirm the independently checked pair against current materials and decision, making it available to the next paired analysis. |
+| `GET /research` and `GET /research/{id}` | Read the current action's draft or a saved association. An accepted association reads the original Research store for status, findings and report. These reads cannot create a run. |
+| `POST /research/{id}/submit` | JSON `{questions, report_language}`. Save the reviewed public scope and native create key before requesting a run. |
+| `POST /research/{id}/retry` | JSON `{}`. Check an uncertain acceptance with the same request, key and Research store. |
+| `POST /research/{id}/assessment` | Record the operator's judgment against the native findings artifact and current project revision. This endpoint leaves the formal plan unchanged. |
+| `POST /research/{id}/follow-up` | JSON `{revision, note, owner}`. Record a local question and responsible role for the current action, without creating a research run or changing the formal plan. |
 | `GET /history` and `GET /proposals/{id}` | Read the published revisions and past proposals, including their original quotations. |
 | `GET /proposals/{id}/evidence/{id}/live` | Compare that frozen reference against an exact current read. Explicitly reports unavailable evidence, while preserving the frozen quotation. |
 | `GET /exports/{version}.{format}` | Read a confirmed snapshot as JSON or Markdown, or serve the independently registered HTML. Add `?download=true` to download the HTML. |

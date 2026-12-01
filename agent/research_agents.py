@@ -9,6 +9,7 @@ from langchain.agents import create_agent
 
 from agent.profile_middleware import build_profile_middleware
 from agent.prompts import sub_agents_config
+from agent.research_deployment import PUBLIC_RESEARCH_SUBAGENTS
 from agent.runtime_context import ResearchRuntimeContext
 from tools.mysql_tools import execute_sql_query, get_table_data, list_sql_tables
 from tools.ragflow_tools import create_ask_delete, get_assistant_list
@@ -38,10 +39,13 @@ def compile_generic_researchers(
     *,
     model: Any,
     network_search_override: Callable[..., str] | None = None,
+    public_only: bool = False,
 ) -> dict[str, CompiledSubAgent]:
     """Compile three role-limited LangChain researchers."""
     compiled: dict[str, CompiledSubAgent] = {}
-    for name, config in _RESEARCHER_CONFIG.items():
+    names = PUBLIC_RESEARCH_SUBAGENTS if public_only else _RESEARCHER_CONFIG
+    for name in names:
+        config = _RESEARCHER_CONFIG[name]
         tools = config["tools"]
         if name == "network_search" and network_search_override is not None:
             # Keep the production tool name and model-facing schema when replaying

@@ -5,13 +5,14 @@ import type { RunProjection, RunResultResponse } from "../runProjection";
 import { ResearchFindingsReader, type UnresolvedQuestionControls, type WorkspaceReportView } from "./researchFindingsReader";
 import { downloadArtifact, SafeMarkdownDocument } from "./resultReader";
 
-export function WorkspaceReport({ language, result, findings, followUp, reportRef, initialView, onFollowQuestion, run }: {
+export function WorkspaceReport({ language, result, findings, followUp, reportRef, initialView, onFollowQuestion, run, initialFindingId }: {
   language: Language;
   result: RunResultResponse;
   findings?: ResearchFindingsResponse;
   followUp?: UnresolvedQuestionControls;
   reportRef?: Ref<HTMLElement>;
   initialView?: WorkspaceReportView;
+  initialFindingId?: string;
   onFollowQuestion?: (questionId: string, trigger: HTMLElement) => void;
   run?: RunProjection;
 }) {
@@ -24,7 +25,7 @@ export function WorkspaceReport({ language, result, findings, followUp, reportRe
   return <article className="dw-report" aria-label={t.title} tabIndex={-1} ref={reportRef}>
     {boundFindings
       ? <ResearchFindingsReader language={language} documentLanguage={documentLanguage} findings={boundFindings} followUp={followUp} variant="workspace"
-        initialView={initialView} onFollowQuestion={onFollowQuestion} evidence={sameRun?.evidence} />
+        initialView={initialView} initialFindingId={initialFindingId} onFollowQuestion={onFollowQuestion} evidence={sameRun?.evidence} />
       : <SafeMarkdownDocument content={artifact.content} lang={reportLanguage} />}
     <div className="dw-report-actions" key={`${result.run_id}/${artifact.content_hash}`}>
       <details className="dw-details dw-report-raw">

@@ -26,13 +26,20 @@ from contextlib import asynccontextmanager
 import uuid
 from typing import Annotated, Literal
 
-# Load env once at startup — tools read from os.environ
-load_dotenv(dotenv_path=Path(__file__).parent.parent / ".env")
-
 current_dir = Path(__file__).resolve().parent
 project_root = current_dir.parent
 if str(project_root) not in sys.path:
     sys.path.append(str(project_root))
+
+from agent.research_deployment import (
+    PUBLIC_RESEARCH_ENABLED,
+    PUBLIC_RESEARCH_PROFILES,
+    PUBLIC_RESEARCH_SUBAGENTS,
+)
+
+# The public research process receives its complete configuration at launch.
+if not PUBLIC_RESEARCH_ENABLED:
+    load_dotenv(dotenv_path=Path(__file__).parent.parent / ".env")
 
 from agent import main_agent as main_agent_module
 from agent.main_agent import run_deep_agent
@@ -41,6 +48,7 @@ from agent.run_result import OutcomeBox
 from agent.telemetry import collector
 from api.monitor import monitor, manager
 from api.cors_config import load_cors_configuration
+from api.public_research_store import STORE_HEADER, load_public_research_store
 from api.runtime_access import (
     AccessDecision,
     build_http_access_context,
@@ -231,7 +239,15 @@ class RuntimeAccessMiddleware(BaseHTTPMiddleware):
             context,
             allowed_origin=request.app.state.cors_configuration.allowed_origin,
         )
-        return await call_next(request) if decision.allowed else _runtime_access_error(decision)
+        if not decision.allowed:
+            return _runtime_access_error(decision)
+        if path == "/api/runs" or path.startswith("/api/runs/"):
+            store_headers = request.headers.getlist(STORE_HEADER)
+            if store_headers and store_headers != [request.app.state.public_research_store_id]:
+                return JSONResponse(
+                    status_code=409, content={"detail": {"code": "research_store_mismatch"}},
+                )
+        return await call_next(request)
 
 
 def _emit_runtime_access_warning_once(application: FastAPI) -> None:
@@ -287,11 +303,16 @@ async def lifespan(app: FastAPI):
     app.state.review_runtime_readiness = None
     app.state.evidence_verification_runtime_readiness = None
     app.state.run_execution_boot_id = None
+    app.state.public_research_store_id = None
     _emit_runtime_access_warning_once(app)
     try:
-        await asyncio.to_thread(initialize_mysql_runtime)
         configured_db_path = application_db_path()
         writer = acquire_run_execution_writer(db_path=configured_db_path)
+        app.state.public_research_store_id = await asyncio.to_thread(
+            load_public_research_store, configured_db_path, enabled=app.state.public_research_enabled,
+        )
+        if not app.state.public_research_enabled:
+            await asyncio.to_thread(initialize_mysql_runtime)
         output_dir.mkdir(exist_ok=True)
         runtime = validate_review_runtime(output_dir=output_dir)
         verification_runtime = validate_evidence_verification_runtime(
@@ -434,6 +455,7 @@ async def lifespan(app: FastAPI):
             )
         elif writer is not None:
             release_writer = True
+        app.state.public_research_store_id = None
         if writer is not None and release_writer:
             writer.release()
         if shutdown_exception is not None and primary_exception is None:
@@ -455,6 +477,8 @@ cors_configuration = load_cors_configuration(
 app.state.runtime_access_policy = runtime_access_policy
 app.state.cors_configuration = cors_configuration
 app.state.runtime_access_warning_emitted = False
+app.state.public_research_enabled = PUBLIC_RESEARCH_ENABLED
+app.state.public_research_store_id = None
 
 output_dir = project_root / "output"
 
@@ -474,7 +498,10 @@ app.include_router(evidence_verification_router)
 @app.get("/health")
 async def health():
     """Lightweight service health endpoint for agent-tool integrations."""
-    return {"status": "ok", "service": "decision-research-agent"}
+    result = {"status": "ok", "service": "decision-research-agent"}
+    if app.state.public_research_store_id is not None:
+        result["public_research"] = {"store_id": app.state.public_research_store_id}
+    return result
 
 
 class RunRequest(BaseModel):
@@ -1279,12 +1306,18 @@ async def _require_zero_recovery_body(request: Request) -> None:
             raise RunRecoveryBodyNotAllowed
 
 
+def _available_profile(profile_id: str):
+    if app.state.public_research_enabled and profile_id not in PUBLIC_RESEARCH_PROFILES:
+        raise KeyError(f"unknown profile: {profile_id}")
+    return profile_registry.get(profile_id)
+
+
 def _exact_profile_is_available(
     profile_id: str,
     profile_version: str,
 ) -> bool:
     try:
-        return profile_registry.get(profile_id).version == profile_version
+        return _available_profile(profile_id).version == profile_version
     except KeyError:
         return False
 
@@ -1299,7 +1332,7 @@ async def create_research_run(
 ):
     """Create one run-scoped research execution."""
     try:
-        profile = profile_registry.get(request.profile_id)
+        profile = _available_profile(request.profile_id)
     except KeyError as exc:
         raise HTTPException(
             status_code=400,
@@ -1523,7 +1556,11 @@ async def get_run_artifact(run_id: str, artifact_id: str):
 @app.get("/api/profiles/{profile_id}")
 async def get_profile_manifest(profile_id: str):
     try:
-        return profile_registry.manifest(profile_id)
+        _available_profile(profile_id)
+        manifest = profile_registry.manifest(profile_id)
+        if app.state.public_research_enabled:
+            manifest["harness_policy"]["subagents"] = list(PUBLIC_RESEARCH_SUBAGENTS)
+        return manifest
     except KeyError as exc:
         raise HTTPException(
             status_code=404,

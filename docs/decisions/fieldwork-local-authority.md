@@ -90,3 +90,31 @@ The walkthrough service may project a read-only local preview from the
 current adopted basis with no configured external provider. It carries
 the scope and expected sample codes. External preview and authorization
 still require the opted-in target and existing preflight and write rules.
+
+## Supplemental public research
+
+For an eligible confirmed action, Fieldwork can submit an operator-edited
+public question set to an explicitly enabled local DRA research deployment.
+Fieldwork owns the business association, frozen confirmation and material
+basis, exact outbound request, and operator judgment. The native research
+store owns execution, findings, reports and citations. The association
+binds the same create key to the same store before dispatch. Reading an
+association leaves native submission to the explicit submit or retry action.
+The store identity includes the database marker and its local file identity.
+Reconcile outstanding requests before restoring a database from backup.
+
+The dedicated deployment uses the native run contract with a restricted
+public-tool graph and explicit provider configuration. Fieldwork sends the
+reviewed questions and report language. The native run can derive public
+search terms. Its operations have no access to Fieldwork storage, the MKE
+library, Bitable, the knowledge-base connector or the database tool. The
+ordinary Research deployment retains its existing capabilities.
+
+An operator judgment records the cited native artifact and current business
+revision. A later revision can make the judgment historical while leaving its
+original basis readable. Applying a judgment to a formal project decision
+requires the established Fieldwork review path. Saving a research judgment
+has no external write authority and cannot confirm progress or advance the
+project. An operator may also record a question and responsible role on the
+current action while research is absent or unavailable. That local follow-up
+uses the same revision fence and can coexist with an evidence-backed judgment.

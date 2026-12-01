@@ -12,6 +12,14 @@ of this contract.
 {"status":"ok","service":"decision-research-agent"}
 ```
 
+The opt-in loopback deployment for supplemental Fieldwork research also reports
+`public_research: {store_id}`. `store_id` is an opaque lowercase 32-character
+hexadecimal identifier. It is stable across normal restart of the same SQLite
+file. Moving or replacing that file changes the identifier when the service
+restarts. The deployment only offers the `generic` and
+`generic-evidence-report` profiles. See the
+[local Fieldwork guide](../operations/fieldwork-local.md) for deployment setup.
+
 ## Run Execution
 
 ### POST /api/runs
@@ -51,6 +59,12 @@ creating attempt 4. Recovery stops once execution is running and does not claim
 exactly-once execution.
 
 Start a canonical run-scoped research execution.
+
+Fieldwork sends `X-DRA-Research-Store` on native create and the corresponding
+run, findings and result reads. A supplied header that does not match the
+current public deployment's `store_id` returns HTTP 409 with
+`detail.code: research_store_mismatch`. The ordinary deployment does not
+accept store-bound requests. Omit the header for independent research.
 
 For `generic` and `generic-evidence-report`, optional
 `scope.report_language` accepts `zh-CN` or `en`. The service stores the

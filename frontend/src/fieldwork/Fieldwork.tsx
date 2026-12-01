@@ -3,6 +3,10 @@ import type { FormEvent, MouseEvent, ReactNode } from "react";
 
 import { FieldworkRequestError, fieldworkApi } from "./fieldworkClient";
 import type { Area, Confirmed, Decision, DemoAuthorization, Evidence, History, Item, LiveEvidence, Mode, Project, Proposal, ProposalStatus } from "./fieldworkClient";
+import { affectedAreas, type ReviewReason } from "./projectApplicability";
+import { WorkspaceNavigation } from "../presentation/workspaceNavigation";
+import { FieldworkResearchPanel } from "./FieldworkResearchPanel";
+import { requestedAssociation } from "./researchRoutes";
 import { WalkthroughPanel } from "./WalkthroughPanel";
 import "./fieldwork.css";
 
@@ -30,53 +34,6 @@ const phases = [
   { name: "受控试点", status: "待验证" },
   { name: "交付复盘", status: "待开发" },
 ];
-type ReviewReason = "replaced" | "proposal" | "new-material";
-
-function affectedAreas(project: Project) {
-  const result = new Map<Area, ReviewReason>();
-  const retired = new Set(project.materials.filter((material) => !material.active).map((material) => material.id));
-  const replacedEvidence = new Set(project.confirmed.evidence.filter((entry) => retired.has(entry.material_id)).map((entry) => entry.id));
-  const interviewEvidence = project.confirmed.evidence.find((entry) =>
-    entry.material_id === "seed_interview" && entry.producer_run_id === "seed");
-  const candidate = project.proposal;
-  const letterIndex = project.materials.findIndex((material) => material.id === project.confirmed.correspondence_id);
-  const pairedMaterials = project.materials.filter((material) =>
-    [project.confirmed.correspondence_id, project.confirmed.work_order_id].includes(material.id));
-  const hasNewMaterial = project.confirmed.case_review && letterIndex > 0 &&
-    project.materials.slice(0, letterIndex).some((material) =>
-      material.active && !pairedMaterials.some((selected) => material.sha256 === selected.sha256));
-  const newEvidence = new Set(candidate?.status === "pending"
-    && project.materials.some((material) => material.active && material.id === candidate.material_id)
-    && !project.confirmed.evidence.some((entry) => entry.material_id === candidate.material_id)
-    ? candidate.evidence.filter((entry) => entry.material_id === candidate.material_id).map((entry) => entry.id)
-    : []);
-  const compare = (text: string) => text.normalize("NFKC").replace(/[\s。!?;]|(?<![0-9]),|,(?![0-9])/gu, "");
-
-  for (const confirmed of project.confirmed.items) {
-    // An independently supported interview can continue after a letter is replaced.
-    const independentInterview = confirmed.area === "interview" && confirmed.state === "proceed" &&
-      interviewEvidence && confirmed.evidence_ids.includes(interviewEvidence.id);
-    if (!independentInterview && confirmed.evidence_ids.some((id) => replacedEvidence.has(id))) {
-      result.set(confirmed.area, "replaced");
-      continue;
-    }
-    if (confirmed.area === "demo" && hasNewMaterial) {
-      result.set(confirmed.area, "new-material");
-      continue;
-    }
-    if (confirmed.area === "interview" || newEvidence.size === 0) continue;
-    const proposed = candidate?.items.find((item) => item.area === confirmed.area);
-    // Only flag an observed change backed by the new material. Keep both decisions intact.
-    if (proposed?.evidence_ids.some((id) => newEvidence.has(id)) &&
-      (proposed.state !== confirmed.state || (confirmed.state === "proceed" &&
-        (["action", "reason", "question"] as const).some((field) =>
-          compare(proposed[field]) !== compare(confirmed[field]))))) {
-      result.set(confirmed.area, "proposal");
-    }
-  }
-  return result;
-}
-
 type OpenEvidence = (evidence: Evidence, proposal: string | null, event: MouseEvent<HTMLButtonElement>) => void;
 
 function Badge({ children, tone = "neutral" }: { children: ReactNode; tone?: string }) {
@@ -204,9 +161,9 @@ function AuthorizationReview({ decision, proposal, openEvidence, context = "curr
   </section>;
 }
 
-function DecisionItems({ decision, proposal, openEvidence, affected, pending = false, archived = false }: {
+function DecisionItems({ decision, proposal, openEvidence, affected, pending = false, archived = false, walkthrough }: {
   decision: Decision; proposal: string | null; openEvidence: OpenEvidence; affected?: ReadonlyMap<Area, ReviewReason>;
-  pending?: boolean; archived?: boolean;
+  pending?: boolean; archived?: boolean; walkthrough?: ReactNode;
 }) {
   const evidence = new Map(decision.evidence.map((entry) => [entry.id, entry]));
   return <ul className="fw-items">
@@ -229,6 +186,7 @@ function DecisionItems({ decision, proposal, openEvidence, affected, pending = f
             reviewReason === "new-material" ? "有新资料，待复核" : reviewReason === "proposal" ? "新建议有变化，待复核" :
               canProceed ? (pending ? "建议继续" : "可继续") : "待确认"}
         </Badge>
+        {item.area === "demo" && walkthrough}
       </li>;
     })}
   </ul>;
@@ -529,6 +487,7 @@ function Delivery({ project, history, refresh, busy, reviewNotice, openPlan }: {
 }
 
 export default function Fieldwork() {
+  const [association] = useState(() => requestedAssociation("fieldwork"));
   const [project, setProject] = useState<Project | null>(null);
   const [page, setPage] = useState<Page>("overview");
   const [history, setHistory] = useState<History | null>(null);
@@ -676,16 +635,12 @@ export default function Fieldwork() {
   return <div className="fw-shell">
     <a className="fw-skip" href="#fw-content">跳到主要内容</a>
     <aside className={`fw-sidebar${menu ? " fw-menu-open" : ""}`}>
-      <div className="fw-brand"><span className="fw-mark" aria-hidden="true" /><div>
-        <strong>DRA <i>/</i> <span>Fieldwork</span></strong><small>决策研究工作台</small>
-      </div></div>
       <div className="fw-side-project"><span className="fw-monogram" aria-hidden="true">北</span><div>
         <strong>北辰装备</strong><small>设备售后服务试点</small>
       </div></div>
       <nav id="fw-navigation" aria-label="工作台导航">
         <p>项目工作</p>
         {navLink("overview")}{navLink("stage")}{navLink("inbox")}
-        <a href="/"><span aria-hidden="true">⌕</span>决策研究</a>
         <p>项目记录</p>
         {navLink("evidence")}{navLink("review")}{navLink("delivery")}
       </nav>
@@ -697,9 +652,10 @@ export default function Fieldwork() {
           <button className="fw-menu-toggle" type="button" aria-expanded={menu}
             aria-controls="fw-navigation" aria-label={menu ? "关闭导航" : "展开导航"}
             onClick={() => setMenu(!menu)}>☰</button>
-          <span>工作区</span><span aria-hidden="true">/</span><strong>{pages[page]}</strong>
+          <WorkspaceNavigation active="fieldwork" />
         </div>
         <div className="fw-top-end">
+          <strong className="fw-top-page">{pages[page]}</strong>
           <span className="fw-case-label">模拟客户案例</span>
           {project && <Badge tone="green">{modes[project.mode]}</Badge>}
         </div>
@@ -741,7 +697,11 @@ export default function Fieldwork() {
           <div className="fw-grid">
             <section>
               <div className="fw-section-head"><h2>行动队列</h2><small>{confirmed.items.length} 项 · V{confirmed.version} 已确认</small></div>
-              <div className="fw-card"><DecisionItems decision={queue} proposal={confirmed.proposal_id} openEvidence={openEvidence} affected={affected} /></div>
+              <div className="fw-card"><DecisionItems decision={queue} proposal={confirmed.proposal_id} openEvidence={openEvidence}
+                affected={affected} walkthrough={(confirmed.case_review || association) && <FieldworkResearchPanel
+                  project={project} requested={association} onOpenEvidence={openEvidence} onReview={() => go("review")}
+                  interviewPossible={confirmed.items.some(({ area, state }) => area === "interview" && state === "proceed") &&
+                    !affected?.has("interview")} />} /></div>
             </section>
             <section>
               <div className="fw-section-head"><h2>{pending ? "候选依据" : "项目依据"}</h2><button className="fw-text" type="button" onClick={() => go("evidence")}>全部材料 →</button></div>

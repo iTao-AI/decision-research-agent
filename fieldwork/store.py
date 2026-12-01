@@ -81,6 +81,24 @@ CREATE TABLE IF NOT EXISTS walkthrough_action (
     readback_digest TEXT,
     checked_digest TEXT
 );
+CREATE TABLE IF NOT EXISTS supplemental_research (
+    id TEXT PRIMARY KEY,
+    version INTEGER NOT NULL REFERENCES confirmed(version),
+    revision INTEGER NOT NULL UNIQUE,
+    target_origin TEXT NOT NULL,
+    store_id TEXT NOT NULL,
+    request_key TEXT NOT NULL UNIQUE,
+    request TEXT NOT NULL,
+    run_id TEXT UNIQUE,
+    assessment TEXT
+);
+CREATE TABLE IF NOT EXISTS supplemental_research_follow_up (
+    id TEXT PRIMARY KEY,
+    version INTEGER NOT NULL REFERENCES confirmed(version),
+    revision INTEGER NOT NULL UNIQUE,
+    note TEXT NOT NULL,
+    owner TEXT NOT NULL
+);
 """
 
 # The display version counts the admitted replacement chain, independent of

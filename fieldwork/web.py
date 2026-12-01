@@ -21,6 +21,7 @@ from fieldwork.service import FieldworkError, FieldworkService
 _BASE = "/api/fieldwork/projects/northstar"
 _MAX_PDF = 8 * 1024 * 1024
 _MAX_JSON = 16 * 1024
+_MAX_RESEARCH_JSON = 128 * 1024  # Five 4096-code-point questions, including JSON escaping.
 _LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 _SAFE_ID = re.compile(r"[A-Za-z0-9._-]{1,220}")
 _EXPORT_CSP = "sandbox; default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'self'"
@@ -58,11 +59,11 @@ def _has_media(request: Request, media: str) -> bool:
     return request.headers.get("content-type", "").split(";", 1)[0].strip().lower() == media
 
 
-async def _json(request: Request, allowed: set[str]) -> dict:
+async def _json(request: Request, allowed: set[str], *, limit=_MAX_JSON) -> dict:
     if not _has_media(request, "application/json"):
         raise FieldworkError("unsupported_media", "需要 JSON 请求。", 415)
     try:
-        payload = json.loads(await _bounded_body(request, _MAX_JSON))
+        payload = json.loads(await _bounded_body(request, limit))
     except (UnicodeError, ValueError):
         raise FieldworkError("invalid_request", "请求内容格式有误。", 400) from None
     if not isinstance(payload, dict) or not set(payload) <= allowed:
@@ -109,7 +110,7 @@ def _markdown(snapshot: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def create_app(root: Path, *, mode="replay", mke=None, model=None, dist=None, service=None, bitable=None):
+def create_app(root: Path, *, mode="replay", mke=None, model=None, dist=None, service=None, bitable=None, research_api=None):
     if service is None:
         if mode == "replay":
             frozen = FrozenEvidence.load()
@@ -125,7 +126,9 @@ def create_app(root: Path, *, mode="replay", mke=None, model=None, dist=None, se
             raise ValueError("Fieldwork live requires a configured model")
         service = FieldworkService(Path(root), factory, model or ReplayAnalysis(), mode)
 
+    from fieldwork.research import SupplementalResearch
     from fieldwork.walkthrough import Walkthrough
+    research = SupplementalResearch(service, research_api)
     walkthrough = Walkthrough(service, bitable)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -192,6 +195,34 @@ def create_app(root: Path, *, mode="replay", mke=None, model=None, dist=None, se
     @app.get(_BASE + "/history")
     def history():
         return service.history()
+
+    @app.get(_BASE + "/research")
+    def research_index():
+        return research.index()
+
+    @app.get(_BASE + "/research/{research_id}")
+    def research_detail(research_id: str):
+        return research.detail(_identifier(research_id))
+
+    @app.post(_BASE + "/research/{research_id}/submit")
+    async def research_submit(research_id: str, request: Request):
+        data = await _json(request, {"questions", "report_language"}, limit=_MAX_RESEARCH_JSON)
+        return await run_in_threadpool(research.submit, _identifier(research_id), data)
+
+    @app.post(_BASE + "/research/{research_id}/retry")
+    async def research_retry(research_id: str, request: Request):
+        await _json(request, set())
+        return await run_in_threadpool(research.retry, _identifier(research_id))
+
+    @app.post(_BASE + "/research/{research_id}/assessment")
+    async def research_assessment(research_id: str, request: Request):
+        data = await _json(request, {"revision", "artifact_id", "content_hash", "finding_ids", "decision", "note", "owner"})
+        return await run_in_threadpool(research.assess, _identifier(research_id), data)
+
+    @app.post(_BASE + "/research/{research_id}/follow-up")
+    async def research_follow_up(research_id: str, request: Request):
+        data = await _json(request, {"revision", "note", "owner"})
+        return await run_in_threadpool(research.follow_up, _identifier(research_id), data)
 
     @app.get(_BASE + "/walkthrough")
     def walkthrough_state():
@@ -287,6 +318,7 @@ def main():
     parser.add_argument("--mke", type=Path)
     parser.add_argument("--dist", type=Path, default=Path("frontend/dist"))
     parser.add_argument("--port", type=int, default=7195)
+    parser.add_argument("--research-api", help="Loopback HTTP origin of an isolated public Research API")
     parser.add_argument("--max-model-calls", type=int, default=1)
     parser.add_argument("--env-file", type=Path, help="Operator-managed provider configuration for live mode")
     connector = parser.add_mutually_exclusive_group()
@@ -336,7 +368,8 @@ def main():
             model = DeepSeekAnalysis(_deepseek_key(settings), max_calls=args.max_model_calls)
         except ValueError:
             parser.exit(1, "Fieldwork live needs an official DeepSeek configuration and a valid request limit.\n")
-    app = create_app(args.root, mode=args.mode, mke=args.mke, model=model, dist=args.dist, bitable=bitable)
+    app = create_app(args.root, mode=args.mode, mke=args.mke, model=model, dist=args.dist,
+                     bitable=bitable, research_api=args.research_api)
     uvicorn.run(app, host="127.0.0.1", port=args.port, proxy_headers=False)
 
 

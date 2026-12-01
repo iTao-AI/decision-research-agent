@@ -347,6 +347,7 @@ def build_generic_harness(
     model: Any,
     skills_root: Path | None = None,
     network_search_override: Callable[..., str] | None = None,
+    public_only: bool = False,
 ) -> DeepAgentsHarness:
     """Compile the generic coordinator from release-owned assets and policy."""
     root = (skills_root or _DEFAULT_SKILLS_ROOT).resolve()
@@ -363,13 +364,19 @@ def build_generic_harness(
     )
     permissions = tuple(build_filesystem_permissions())
     researchers = compile_generic_researchers(
-        model=model, network_search_override=network_search_override,
+        model=model, network_search_override=network_search_override, public_only=public_only,
     )
     _register_generic_harness_profile(model)
+    system_prompt = GENERIC_COORDINATOR_PROMPT
+    if public_only:
+        system_prompt += (
+            "\nIn this deployment, network_search is the only researcher. Use public "
+            "sources. Disregard any Skill examples referencing other researchers."
+        )
     graph = create_deep_agent(
         model=model,
         tools=[],
-        system_prompt=GENERIC_COORDINATOR_PROMPT,
+        system_prompt=system_prompt,
         middleware=build_profile_middleware("generic", role="coordinator"),
         subagents=list(researchers.values()),
         skills=list(policy.skills),

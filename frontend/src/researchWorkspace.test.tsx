@@ -292,3 +292,41 @@ describe("question-first research workspace", () => {
     expect(requests.filter((request) => request.method === "POST")).toHaveLength(1);
   });
 });
+
+describe("independent workspace navigation", () => {
+  it("restores unsent draft text after leaving for the business workspace", async () => {
+    const requests = fixture();
+    const first = render(<App liveOptions={options} />);
+    await screen.findByText("服务已连接");
+    const workspace = screen.getByRole("navigation", { name: "切换工作空间" });
+    expect(within(workspace).getByRole("link", { name: "业务工作台" })).toHaveAttribute("href", "/fieldwork");
+    fireEvent.change(screen.getByRole("textbox", { name: "研究问题" }), { target: { value: "保留这份独立研究草稿" } });
+    first.unmount();
+
+    render(<App liveOptions={options} />);
+    expect(screen.getByRole("textbox", { name: "研究问题" })).toHaveValue("保留这份独立研究草稿");
+    expect(requests.every(({ method }) => method === "GET")).toBe(true);
+  });
+
+  it("reattaches an acknowledged independent run by GET and only to its original backend", async () => {
+    const requests = fixture();
+    const user = userEvent.setup();
+    const first = render(<App liveOptions={options} />);
+    await screen.findByText("服务已连接");
+    await submit(user);
+    expect(await screen.findByRole("button", { name: "阅读报告" })).toBeInTheDocument();
+    first.unmount();
+
+    const returned = render(<App liveOptions={options} />);
+    expect(await screen.findByRole("button", { name: "阅读报告" })).toBeInTheDocument();
+    expect(requests.filter(({ method }) => method === "POST")).toHaveLength(1);
+    expect(requests.filter(({ path }) => path === "/api/runs/run_structured")).toHaveLength(2);
+    returned.unmount();
+
+    window.localStorage.setItem("dra.workspace.backend", "http://127.0.0.1:8121");
+    render(<App liveOptions={options} />);
+    await screen.findByText("服务已连接");
+    expect(screen.queryByRole("button", { name: "阅读报告" })).not.toBeInTheDocument();
+    expect(requests.filter(({ path }) => path === "/api/runs/run_structured")).toHaveLength(2);
+  });
+});

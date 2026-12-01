@@ -30,7 +30,7 @@ _ADVERSE = re.compile(r"不(?:得|予|再|可|允许)|未(?:纳入|授权|授予
 _UNCERTAIN = re.compile(r"未|不得|不予|不能|取消|撤销|待定|若|如果|视情况|草案|请示|拟|仅供|仅限内部")
 _HISTORICAL = re.compile(r"历史(?:档案|记录|回函)|此前.{0,10}(?:节录|摘录)|仅作.{0,10}(?:存档|参考)")
 _DENIED_DUTY = re.compile(r"无权|没有.{0,8}(?:职权|权限)|已免除|不归|不再.{0,8}(?:负责|签发)|撤销.{0,8}(?:职权|权限)")
-_CURRENT_PERMISSION = r"(?:本函|本许可|该许可|本次授权)"
+_CURRENT_PERMISSION = r"(?:本函|本许可|该许可|本次许可|本次授权)"
 _REVOKED = re.compile(
     rf"{_CURRENT_PERMISSION}(?:已|现|正式)?(?:自即日(?:起|开始)|即日起)?"
     r"(?:撤销|撤回|作废|废止|失效|不再生效|(?:暂停|暂缓|停止|终止)(?:执行|使用|生效|适用|(?=$|[，：:])))"
@@ -304,18 +304,23 @@ def _event_key(match, year):
             int(match["minute"] or 0))
 
 
-def _rescheduled_session(lines, event, order, year):
+def _rescheduled_session(lines, event, order, year, issuing_context):
     event_key = _event_key(event, year)
     approved = _EVENT.search(event.string[event.end():]) or _EVENT.search(event.string)
     if not approved:
         return None
-    for line in lines:
+    current_event = re.compile(
+        rf"(?:本次|本场|该场|上述|前述)(?:的)?(?:对客|对外|客户)(?:的)?{re.escape(approved[0])}(?:已|现|现已)?"
+    )
+    for index, line in enumerate(lines):
         if _order_identifiers(line.text) - {order}:
             continue
         for change in _RESCHEDULE.finditer(line.text):
             original = line.text[:change.start()]
             if _CONDITIONAL_MOVE.search(original):
                 continue
+            if index in issuing_context and current_event.fullmatch(original):
+                return line
             old = next(reversed(list(_SESSION.finditer(original))), None)
             if not old or _event_key(old, year) != event_key:
                 continue
@@ -516,10 +521,10 @@ def assess(review, letters, order_rows, complete, legacy_scope):
     issue_records = [item for item in records if not re.search(_AUTHORITY_DOCUMENT, item.kind)]
     if len(issue_records) == 1 and not any(_HISTORICAL.search(line.text) for line in lines[:record.index]):
         first_scope_index = 0
-    scope = next((selected for index in range(first_scope_index, next_record)
-                  if (selected := _scope_at(lines, index, order, ids))
-                  and all(line.evidence_id in cited for line in selected)
-                  and _scope_key(review["demo_scope"]) == _scope_key("".join(line.quote for line in selected))), [])
+    scope_index, scope = next(((index, selected) for index in range(first_scope_index, next_record)
+                               if (selected := _scope_at(lines, index, order, ids))
+                               and all(line.evidence_id in cited for line in selected)
+                               and _scope_key(review["demo_scope"]) == _scope_key("".join(line.quote for line in selected))), (-1, []))
     if not scope:
         action_limits = [
             line for line in lines if _order_identifiers(line.text) == {order} and _SESSION.search(line.text)
@@ -550,7 +555,8 @@ def assess(review, letters, order_rows, complete, legacy_scope):
         gaps.append("走查场次超出回函明确载明的适用期限。")
         findings.append(_finding("restrictions", "走查场次超出适用期限", [invalid_window]))
         return "", explanation
-    moved = _rescheduled_session(lines, event, order, stamp.year)
+    issuing_context = range(max(scope_index, record.index) + 1, next_record)
+    moved = _rescheduled_session(lines, event, order, stamp.year, issuing_context)
     if moved:
         gaps.append("回函已调整原走查场次，请核对新场次及其对客许可。")
         findings.append(_finding("restrictions", "原走查场次已调整", [moved]))

@@ -248,6 +248,19 @@ def test_current_permission_pause_or_same_session_move_blocks_preview(amendment)
 
 
 @pytest.mark.parametrize("amendment", [
+    "本次许可暂停执行。",
+    "本次对客走查改期，具体时间待定。",
+])
+def test_amendment_can_reference_the_current_grant_in_its_issuing_record(amendment):
+    rows, raw = scoped_permission()
+    rows[0]["text"] = rows[0]["text"].replace(NEW_SCOPE, f"{NEW_SCOPE}\n{amendment}")
+    result = validate_case_review(raw, rows, "letter", "order")
+    assert result["demo_use"] == "pending" and not result["prose_basis"]
+    assert any(citation["quote"] == amendment for row in result["demo_authorization"]["findings"]
+               for citation in row["citations"])
+
+
+@pytest.mark.parametrize("amendment", [
     "其他工单 XX-01 的 11 月 27 日 14:00 对客走查改期，具体时间待定。",
     "此前 11 月 25 日 10:00 的访谈改为 11 月 27 日 14:00。",
     "11 月 27 日 14:00 的访谈改为 11 月 28 日 16:00。",

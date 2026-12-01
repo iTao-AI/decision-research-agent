@@ -4,6 +4,35 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-02
+
+### Local Fieldwork
+
+- Resume a confirmed project from its action queue, compare a new proposal
+  against the prior decision, and reopen historical evidence and exports.
+- Review paired after-sales work orders and customer correspondence against
+  exact MKE passages. Verify the signer, time, scope and two sample references
+  before previewing a customer walkthrough. Route missing or conflicting facts
+  to the responsible role. Revised permissions preserve the historical basis
+  and require a fresh review of current applicability.
+- Optionally register a single, separately authorized preparation task in a
+  designated Feishu Bitable test table. Reconcile unclear results using the
+  original action ID and confirm independently read feedback against the
+  current work order before using it in a follow-up analysis.
+
+### Research and Fieldwork
+
+- Open a supplemental research draft from a confirmed Fieldwork action, review
+  the outbound public-method questions, and read native findings and citations
+  on return. Record an applicability judgment or who to consult in Fieldwork.
+  A changed business revision requires rechecking the judgment.
+- Bind a lost-acknowledgement retry to the original request, key and Research
+  store. Keep project documents and connectors outside the dedicated public
+  research deployment.
+- Package the standalone Research workspace updates merged since v0.1.9,
+  including structured multi-question results, linked evidence excerpts,
+  selected report language, and a read-only findings CLI.
+
 ## [0.1.9] - 2026-09-01
 
 This release preparation records changes already merged on the current default

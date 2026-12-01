@@ -103,6 +103,16 @@ diagnostics only. Service-owned tables remain the source of truth for
 ResearchRun, EvidenceLedger, review decisions, verification snapshots,
 publication state, and delivery.
 
+The opt-in local Fieldwork workbench owns project materials, formal
+decisions, confirmed task feedback, and the operator's applicability judgment
+in its own project store. From an eligible action it submits the reviewed
+public-method questions and report language to a separate loopback Research
+deployment. The native Research store owns execution, findings, reports and
+citations. Fieldwork preserves the association and confirmation basis across
+restarts, and a project revision can make an earlier judgment historical.
+Customer permission, operator acceptance, and permission to register a task
+are recorded independently. [Fieldwork authority and evidence](decisions/fieldwork-local-authority.md)
+
 For generic research, the harness exposes validated nested
 `internet_search` `ToolMessage` results to the application observer. Those
 source-tool results pass through the existing Evidence extraction and freeze

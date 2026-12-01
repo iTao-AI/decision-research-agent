@@ -1,16 +1,12 @@
 # Security Policy
 
-Decision Research Agent v0.1.9 is the current published stable release. It
-includes tool safety and runtime closure alongside context reliability,
-privacy-safe observation, strict citation, evidence-gated offline verification,
-crash-safe single-node recovery, the FastAPI backend, Python Tool
-Client, single-node application-owned run dispatch reconciliation, durable
-failure cause projection, secure local runtime controls, bounded live producer
-evaluation, the official DeepSeek provider protocol, operator scripts, tests,
-documentation, and the separately built Agent Research Operations Console.
-The loopback-only console does not accept credentials and is not a publicly hosted service.
-Required verification remains provider-free. Hosted, multi-tenant, and
-multi-replica operation remains out of scope.
+GitHub lists the published stable version and source assets.
+[Latest stable release](https://github.com/iTao-AI/decision-research-agent/releases/latest)
+
+The supported local source surface includes the FastAPI backend, Python Tool
+Client, Research console and opt-in Fieldwork workbench. The console uses a
+loopback backend and does not accept credentials. Required verification
+remains provider-free.
 
 ## Reporting A Vulnerability
 
@@ -73,6 +69,14 @@ runtime caps bound tool execution. These controls reduce unbounded or
 non-publishable input paths; this release does not certify source truth,
 research quality, provider quality, or downstream acceptance.
 
+Fieldwork is an opt-in single-operator service bound to IPv4 loopback.
+Its write routes reject foreign origins. A dedicated public Research
+deployment receives the reviewed question set and report language through
+native keyed run creation. Its public-tool graph provides public web search,
+with a separate SQLite store and explicit startup provider configuration.
+Use separate operator permissions and private configuration for any
+authorized Feishu test table. [Fieldwork authority and evidence](docs/decisions/fieldwork-local-authority.md)
+
 LangSmith traces are privacy-first by default. Keep inputs and outputs hidden
 unless a local, low-sensitivity diagnostic task explicitly requires temporary
 full trace visibility.
@@ -85,5 +89,5 @@ input.
 
 - Public bug bounty commitments.
 - Hosted service operations outside this repository.
-- Hosted console operations, RBAC, multi-tenant, or multi-replica deployments
-  that are not part of the published v0.1.9 release.
+- Hosted console or Fieldwork operations, RBAC, multi-tenant or multi-replica
+  deployments.

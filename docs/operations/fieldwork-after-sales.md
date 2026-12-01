@@ -1,44 +1,59 @@
 # Fieldwork 售后走查联调
 
-本例使用虚构设备工单与客户回函。工单事实、客户签认、DRA 采纳和向专用测试表授权创建各有自己的依据。DRA 只登记一条准备两份脱敏样本的任务，工单关闭仍由有权人员完成。
+本例使用虚构设备工单与客户回函。客户签认和展示许可来自原件，工作台采纳由操作者确认，向指定测试表登记还需另行授权。DRA 只登记一条准备两份脱敏样本的任务，工单关闭仍由有权人员完成。
 
-## 先开全新环境
+## 先用本地模拟表走查
 
-从同时含本轮代码和现有 Fieldwork 的 checkout 启动。准备 Python 3.11、前端锁文件支持的 Node.js、独立 MKE CLI。MKE 源码版本应支持按 Source/Publication 检索、PDF 页浏览和 Evidence 精确读回。已用 MKE `3b9c8da7484f8bac65c2a07898d9c97ef015dab7` 验证。安装使用项目锁定版本。
+从解压后的发布源码或 checkout 根目录启动。按 [Fieldwork 回放指南](fieldwork-local.md#start-the-credential-free-replay) 安装锁定的 Python 和前端依赖并构建前端，跳过该指南的服务启动命令。另备一个已安装的 MKE CLI，须支持按 Source/Publication 检索、PDF 页浏览和 Evidence 精确读回。售后流程曾使用 MKE `3b9c8da7484f8bac65c2a07898d9c97ef015dab7` 验证。本节无需模型付费、模型凭据或飞书账号。
+
+如果尚未安装 MKE，可在独立目录按对应版本的 Quick Verify 安装，再使用其虚拟环境中的 `mke`。[对应版本的 MKE 安装说明](https://github.com/iTao-AI/multimodal-knowledge-engine/blob/3b9c8da7484f8bac65c2a07898d9c97ef015dab7/README.md#quick-verify)
 
 ```sh
-dra_python="$(command -v python3.11 || uv python find --offline 3.11)"
-"$dra_python" --version
-"$dra_python" -m venv .venv
 . .venv/bin/activate
-pip install --no-deps -r constraints.txt
-npm --prefix frontend ci
-npm --prefix frontend run build
-export FIELDWORK_MKE=/absolute/path/to/multimodal-knowledge-engine/.venv/bin/mke
-test -x "$FIELDWORK_MKE" && "$FIELDWORK_MKE" --help
-fieldwork_state="$(mktemp -d)"
+# MKE 已加入 PATH 时使用这行。否则将下面的变量设为已安装 CLI 的绝对路径。
+FIELDWORK_MKE="$(command -v mke)"
+test -x "$FIELDWORK_MKE"
+fieldwork_state="$PWD/output/fieldwork-after-sales-sandbox"
+mkdir -p "$fieldwork_state"
 "$FIELDWORK_MKE" --db "$fieldwork_state/mke-health.sqlite3" sources list --json
 PYTHON_DOTENV_DISABLED=1 python -m fieldwork.web --root "$fieldwork_state" \
-  --mode mke-replay --mke "$FIELDWORK_MKE" --port 7207
+  --mode mke-replay --mke "$FIELDWORK_MKE" --port 7207 --sandbox-bitable
 ```
 
-若 MKE 已在 PATH，先用 `command -v mke` 取得路径，或从独立 MKE checkout 检查 `.venv/bin/mke`，再将绝对路径填入上面的变量。Python 已装在其他位置时，也可把 `dra_python` 直接设为该可执行文件的绝对路径，先确认它报告 Python 3.11。
-
-MKE 的独立检查应返回成功且新库无来源。另开终端检查 DRA，再用浏览器打开项目。MKE 探测使用单独库，项目资料会进入应用自己的库。
+MKE 的独立检查应返回成功且新库无来源。另开终端检查 DRA，再用浏览器打开项目。MKE 探测库独立于应用的项目库。用新的状态目录从头练习。用同一个目录停启可恢复此前的采纳、任务和反馈。
 
 ```sh
 curl --fail --silent http://127.0.0.1:7207/api/fieldwork/projects/northstar/health
 ```
 
-[DRA Fieldwork](http://127.0.0.1:7207/fieldwork) 应显示 `MKE 实读 · 受控分析`。此处真实写入本地工作台与 MKE 库，分析器依据 PDF 的结构台账字段重放。联网模型模式需另配置模型和用量，见 [Fieldwork 本地运维](fieldwork-local.md)。飞书开关默认关闭。
+[DRA Fieldwork](http://127.0.0.1:7207/fieldwork) 应显示 `MKE 实读 · 受控分析`，任务区显示「本地模拟」。这一组合真实读写本地项目与 MKE 库，按 PDF 的结构台账字段重放建议，测试任务写入同一状态目录下的模拟表。
 
-真实模型入口读取当前回函与工单的正文，回放字段留在本地原文账本。系统只在正文能明确对应批准人与时点、对客用途、适用范围和两份样本时提供外发预览。签认、处理、全范围复测、关键遗留和关单流水各按正文核对。工单抬头和工作范围描述本身不能证明复测通过。当前只支持识别有限的文书表达，正文被判待核时，按页面的责任角色和事项核对原文或补收材料。此前已确认的快照仍可查，首次外发需用当前资料重新分析和采纳。
+1. 在「变更收件箱」分别上传 [round-02 工单](../../examples/fieldwork/after-sales/development/round-02/work-order.pdf) 和 [round-02 回函](../../examples/fieldwork/after-sales/development/round-02/correspondence.pdf)。选关联工单，在回函旁点「分析材料」。在「阶段评审」打开当前回函的签发、用途、场次、样本与限制原句。确认建议后，从「查看走查准备任务」核对 V2 预览。
+2. 看到「本地模拟」后点「只读预检」。核对目标和字段，勾选本次授权并点「授权创建测试任务」。复制页面上的动作 ID。在另一个终端从同一源码根目录运行以下命令，模拟表侧反馈。
+
+```sh
+. .venv/bin/activate
+fieldwork_state="$PWD/output/fieldwork-after-sales-sandbox"
+# 将这里设为当前页面实际登记的动作 ID。
+FIELDWORK_ACTION_ID=FW-...
+PYTHON_DOTENV_DISABLED=1 python -m fieldwork.web --root "$fieldwork_state" \
+  --sandbox-bitable --sandbox-complete "$FIELDWORK_ACTION_ID" YB-41 GC-41 YB-57 GC-57
+```
+
+3. 在工作台点「独立读回任务」，核对同一动作、完成状态和两份样本及依据。与工单比对后点「确认样本准备」，再点「复研回函与工单」。建议应改为与售后主管走查样本，实时接口仍等客户 IT，现场访谈可继续。采纳符合原件的安排后，回到「项目现场」查看当前行动，并保留 V2 供回查。
+4. 若要练习创建回执丢失，另用全新的状态目录，在启动命令中加 `--sandbox-drop-create-receipt`。模拟表先登记再丢弃回执。重启后用「独立读回任务」查原动作。后续模拟反馈命令也使用这个新目录。
+
+完成上述样本准备后，可 [从确认的行动发起补充研究](fieldwork-local.md#start-supplemental-public-research-from-an-action)。已有固定本机体验实例的数据库与快捷脚本留在原机器上。其他读者可从发布源码按上述步骤建立自己的实例。
+
+## 许可与原文
+
+联网模型模式见 [Fieldwork 本地运维](fieldwork-local.md#use-a-real-mke-library)。真实模型入口读取当前回函与工单的正文，回放字段留在本地原文账本。系统只在原件能明确对应批准人与时点、对客用途、适用范围和两份样本时提供外发预览。签认、处理、全范围复测、关键遗留和关单流水各按原件核对。正文被判待核时，按页面的事项和责任角色核对原件或补收材料。此前已确认的快照仍可查，首次外发需用当前资料重新分析和采纳。
 
 在「阶段评审」查看「对客走查许可」，逐项打开当前回函的签发、权限、场次、样本和剩余限制原句。实时接口由回函所指的角色另行审批。采纳后从「查看走查准备任务」核对本地预览和两份样本的依据码，无需配置飞书。新材料使原预览不再适用时，可在历史确认版本回查原句。需要对外登记时，仍单独核对目标测试表并明确授权。
 
 ## 由操作者配置专用测试表
 
-真人联调开放后，由操作者本人进行本节的鉴权、读写和排障。之前可用文末本地模拟表练习。
+只有掌握专用测试表和应用权限的操作者需要本节。请用新的项目状态目录与测试表，排除模拟表已有的意图，按现场授权准备凭据。
 
 建一张新的飞书多维表格测试表。文本字段设为 `动作ID`、`任务标题`、`负责人角色`、`确认版本`、`用途`、`样本甲`、`样本甲依据`、`样本乙`、`样本乙依据`。将 `任务状态` 设为单选，加入 `待准备` 和 `已完成`。负责人是角色文本，使用本案例的匿名数据。先手工加一条已知合成行，把动作 ID 填为 `FW-HEALTH-V1`，任务标题为 `Fieldwork 合成校验行`。预检查这一行和字段模式。
 
@@ -54,7 +69,7 @@ FIELDWORK_FEISHU_TABLE_ID=
 ```
 
 ```sh
-PYTHON_DOTENV_DISABLED=1 python -m fieldwork.web --root "$fieldwork_state" \
+PYTHON_DOTENV_DISABLED=1 python -m fieldwork.web --root "$PWD/output/fieldwork-after-sales-feishu" \
   --mode mke-replay --mke "$FIELDWORK_MKE" --port 7207 --feishu-env-file /private/path/to/test-table.env
 ```
 
@@ -72,16 +87,11 @@ PYTHON_DOTENV_DISABLED=1 python -m fieldwork.web --root "$fieldwork_state" \
 
 首次授权会再次只读核对固定测试表、状态选项和合成校验行。复验失败时不新增意图或记录，修正后重新做只读预检。飞书仍可在复验完成后、创建请求送达前改表。本地会保留这次写入意图和实际回执，如结果不明则独立读回。
 
-## 可先演练回执丢失
+## 验证范围
 
-另用临时状态，以 `--sandbox-bitable --sandbox-drop-create-receipt` 替代飞书配置。真实 MKE 仍可使用。授权后本地模拟表先登记、再让回执超时，重启后独立读回同一动作。用另一个终端模拟人工在表侧填好样本。
-
-```sh
-python -m fieldwork.web --root "$fieldwork_state" --sandbox-bitable \
-  --sandbox-complete "$FIELDWORK_ACTION_ID" YB-41 GC-41 YB-57 GC-57
-```
-
-`FIELDWORK_ACTION_ID` 由已授权任务页面复制。此故障及表侧变更均为模拟。
+- 本机端到端联调使用了真实 Fieldwork 和 Research HTTP 服务、MKE 实读、合成工单与回函。补充研究的模型与搜索通过受控 HTTP 返回，任务登记与反馈使用本地模拟表。
+- 较早的独立联调在飞书专用测试表创建了一条合成准备任务，按同一动作独立读回，并验证完成反馈。保存的固定实例只供原机器恢复。
+- 操作者个人可用性验收未完整进行。当前证据覆盖本地流程与前述专用表操作，生产部署、企业采用和真实模型泛化仍待各自验证。
 
 ## 首轮人工与 AI 辅助记录
 

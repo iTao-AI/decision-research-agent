@@ -85,6 +85,9 @@ An identified replacement changes only its demonstrated scope. Detected
 conflicts and gaps remain pending and show the responsible role when the
 correspondence establishes it. The review stores verbatim quotes linked to
 the same-run Evidence. Historical reviews keep their original versions.
+A supported clause that suspends the current permission or moves the named
+session makes the prior arrangement pending review. The replacement time
+requires its own permission to show the samples.
 
 The walkthrough service may project a read-only local preview from the
 current adopted basis with no configured external provider. It carries

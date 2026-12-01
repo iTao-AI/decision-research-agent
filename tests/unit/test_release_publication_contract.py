@@ -16,7 +16,6 @@ from scripts.release_publication_contract import (
     PREPARATION_ENTRYPOINT_MARKERS,
     PREPARATION_RECORD,
     PUBLICATION_RECORD_REQUIRED_FIELDS,
-    PUBLISHED_ENTRYPOINT_MARKERS,
     RELEASE_NOTES_PATH,
     STALE_ENTRYPOINT_MARKERS,
     check_release_publication,
@@ -91,8 +90,6 @@ def _prepare_surface(root: Path) -> None:
     for relative_path, marker in PREPARATION_ENTRYPOINT_MARKERS.items():
         path = root / relative_path
         text = path.read_text(encoding="utf-8")
-        published_marker = PUBLISHED_ENTRYPOINT_MARKERS[relative_path]
-        text = text.replace(published_marker, marker)
         if marker not in text:
             text = f"{text.rstrip()}\n\n{marker}\n"
         path.write_text(text, encoding="utf-8")
@@ -151,7 +148,7 @@ def _valid_terminal_record() -> dict[str, object]:
     }
 
 
-def test_current_published_state_is_valid() -> None:
+def test_historical_v0_1_9_published_state_is_valid() -> None:
     result = check_release_publication(PROJECT_ROOT)
 
     assert result["status"] == "valid"
@@ -228,9 +225,7 @@ def test_terminal_record_binds_reviewed_tree_and_both_hosted_check_groups() -> N
             validate_publication_record(invalid_checks)
 
 
-def test_terminal_state_requires_published_mutable_entrypoints_and_frozen_bytes(
-    tmp_path: Path,
-) -> None:
+def test_terminal_state_survives_stable_entrypoint_rotation(tmp_path: Path) -> None:
     _copy_surface(tmp_path)
     record = _valid_terminal_record()
     release_note_sha256 = sha256(
@@ -243,12 +238,12 @@ def test_terminal_state_requires_published_mutable_entrypoints_and_frozen_bytes(
     ).hexdigest()
     _replace_terminal_record(tmp_path, record)
 
-    for relative_path, marker in PUBLISHED_ENTRYPOINT_MARKERS.items():
+    for relative_path in MUTABLE_ENTRYPOINTS:
         path = tmp_path / relative_path
-        text = path.read_text(encoding="utf-8")
-        for stale_marker in STALE_ENTRYPOINT_MARKERS[relative_path]:
-            text = text.replace(stale_marker, "")
-        path.write_text(f"{text.rstrip()}\n\n{marker}\n", encoding="utf-8")
+        path.write_text(
+            "[Latest stable release](https://github.com/iTao-AI/decision-research-agent/releases/latest)\n",
+            encoding="utf-8",
+        )
 
     result = check_release_publication(tmp_path)
 
@@ -268,11 +263,10 @@ def test_terminal_state_rejects_stale_mutable_entrypoints(tmp_path: Path) -> Non
         changelog_release_section_bytes(tmp_path)
     ).hexdigest()
     _replace_terminal_record(tmp_path, record)
-    for relative_path, marker in PUBLISHED_ENTRYPOINT_MARKERS.items():
+    for relative_path, stale_markers in STALE_ENTRYPOINT_MARKERS.items():
         path = tmp_path / relative_path
-        stale_marker = STALE_ENTRYPOINT_MARKERS[relative_path][0]
         path.write_text(
-            f"{path.read_text(encoding='utf-8').rstrip()}\n\n{marker}\n\n{stale_marker}\n",
+            f"{path.read_text(encoding='utf-8').rstrip()}\n\n{stale_markers[0]}\n",
             encoding="utf-8",
         )
 

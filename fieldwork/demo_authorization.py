@@ -25,13 +25,18 @@ _WINDOW_CLOCK = rf"{_DAY}(?:(?P<hour>\d{{1,2}})[:时](?P<minute>\d{{2}})分?)?"
 _EVENT = re.compile(r"走查|演示|展示|验收|查看|查阅|回看|复看|联查|联检|复核|交流|场次|会议|(?:对照|核对|交底|说明)会")
 _ACTIVITY = re.compile(r"对客|对外|外示|样本|场次|走查|演示|对照会|联查|回看")
 _ADVERSE = re.compile(r"不(?:得|予|再|可|允许)|未(?:纳入|授权|授予|批准|获)|取消|暂停|撤(?:回|销|掉)|"
-                      r"收回|废止|作废|失效|终止|暂缓|禁止|不(?:展示|出示|举行|播放)|"
+                      r"收回|废止|作废|失效|终止|暂缓|停止执行|禁止|不(?:展示|出示|举行|播放)|"
                       r"限.{0,14}内部|只.{0,14}内部|仍受|仍(?:不|未)|另行(?:申请|签发|审批)|须.*重.*签发")
 _UNCERTAIN = re.compile(r"未|不得|不予|不能|取消|撤销|待定|若|如果|视情况|草案|请示|拟|仅供|仅限内部")
 _HISTORICAL = re.compile(r"历史(?:档案|记录|回函)|此前.{0,10}(?:节录|摘录)|仅作.{0,10}(?:存档|参考)")
 _DENIED_DUTY = re.compile(r"无权|没有.{0,8}(?:职权|权限)|已免除|不归|不再.{0,8}(?:负责|签发)|撤销.{0,8}(?:职权|权限)")
 _CURRENT_PERMISSION = r"(?:本函|本许可|该许可|本次授权)"
-_REVOKED = re.compile(rf"{_CURRENT_PERMISSION}(?:已|现|正式)?(?:撤销|撤回|作废|废止|失效)")
+_REVOKED = re.compile(
+    rf"{_CURRENT_PERMISSION}(?:已|现|正式)?(?:自即日(?:起|开始)|即日起)?"
+    r"(?:撤销|撤回|作废|废止|失效|不再生效|(?:暂停|暂缓|停止|终止)(?:执行|使用|生效|适用|(?=$|[，：:])))"
+)
+_RESCHEDULE = re.compile(r"(?<![不未])(?:改期|延期|顺延|推迟|延后|(?:改|调整|变更)(?:到|至|为))")
+_CONDITIONAL_MOVE = re.compile(r"(?:无[需须]|不(?:必|用|会|得|作|拟)|(?:如|若)(?:需|要)|如果|是否|拟|考虑)[^，]{0,8}$")
 _ALLOW = r"(?:允许|同意|批准|准许|准予|核准|授权|许可|可|准)"
 _AUDIENCE = r"(?:(?:向|对|面向|面对|给|供)(?:本次)?(?:客户方|客户)|当客户面|在客户面前)"
 _DISPLAY = r"(?:展示|出示|演示|呈示|呈现|提供|使用|播放|讲解)"
@@ -259,11 +264,13 @@ def _conflicts(lines, records, record, relations, selected, order, ids):
         text = line.text
         if line in selected or index in record_at or line in restrictions:
             continue
-        if not _ACTIVITY.search(text) and not _REVOKED.search(text) and not _code_in(record.code, text) and not (
-            _ADVERSE.search(text) and ("客户" in text or any(_code_in(code, text) for code in superseded))
+        revoked = _REVOKED.search(text)
+        adverse = revoked or _ADVERSE.search(text)
+        if not _ACTIVITY.search(text) and not revoked and not _code_in(record.code, text) and not (
+            adverse and ("客户" in text or any(_code_in(code, text) for code in superseded))
         ):
             continue
-        if not _ADVERSE.search(text):
+        if not adverse:
             if _scope_at(lines, index, order, None) and (not current or current.code not in superseded):
                 return restrictions, [line]
             continue
@@ -295,6 +302,28 @@ def _event_key(match, year):
     return (int(match["year"] or year), int(match["month"]), int(match["day"]),
             int(match["hour"]) if match["hour"] else match["period"],
             int(match["minute"] or 0))
+
+
+def _rescheduled_session(lines, event, order, year):
+    event_key = _event_key(event, year)
+    approved = _EVENT.search(event.string[event.end():]) or _EVENT.search(event.string)
+    if not approved:
+        return None
+    for line in lines:
+        if _order_identifiers(line.text) - {order}:
+            continue
+        for change in _RESCHEDULE.finditer(line.text):
+            original = line.text[:change.start()]
+            if _CONDITIONAL_MOVE.search(original):
+                continue
+            old = next(reversed(list(_SESSION.finditer(original))), None)
+            if not old or _event_key(old, year) != event_key:
+                continue
+            context = original[old.end():]
+            topic = _EVENT.search(context)
+            if topic and topic[0] == approved[0] and not re.search(r"内部|排练|排演", context):
+                return line
+    return None
 
 
 def _time_range(match, year, *, upper=False):
@@ -520,6 +549,11 @@ def assess(review, letters, order_rows, complete, legacy_scope):
     if invalid_window:
         gaps.append("走查场次超出回函明确载明的适用期限。")
         findings.append(_finding("restrictions", "走查场次超出适用期限", [invalid_window]))
+        return "", explanation
+    moved = _rescheduled_session(lines, event, order, stamp.year)
+    if moved:
+        gaps.append("回函已调整原走查场次，请核对新场次及其对客许可。")
+        findings.append(_finding("restrictions", "原走查场次已调整", [moved]))
         return "", explanation
     relations = _relations(records, lines, order)
     restrictions, conflict = _conflicts(lines, records, record, relations, scope, order, ids)

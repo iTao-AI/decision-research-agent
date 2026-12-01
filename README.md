@@ -21,14 +21,20 @@ research tasks through the CLI or API.
 Fieldwork uses a fictional equipment-service pilot to demonstrate a local
 business change review. Upload a text-layer PDF, inspect the proposal and
 its source quotations, then confirm the decision and revisit the versioned
-deliverables. The workbench uses a local MKE library in live mode. The
-credential-free replay ships with three sample PDFs.
+deliverables. Start with the bundled credential-free replay, or use an
+installed MKE CLI to read the paired work order and customer reply and
+practice task registration and feedback with a local test table.
+
+From a confirmed after-sales action, open a supplemental research draft.
+Review the public questions before sending them to the separate Research
+service. The action keeps cited research findings, project facts and the
+operator's recorded judgment available for review.
 
 ![Fieldwork overview after confirming the fictional pilot's V2 plan](docs/assets/fieldwork/overview.jpg)
 
-[Start Fieldwork and follow the three-minute walkthrough](docs/operations/fieldwork-local.md)
-
-[Try the paired after-sales review and dedicated test-table workflow](docs/operations/fieldwork-after-sales.md)
+- [Start the credential-free Fieldwork replay](docs/operations/fieldwork-local.md#start-the-credential-free-replay)
+- [Practice the after-sales workflow with installed MKE and a local test table](docs/operations/fieldwork-after-sales.md)
+- [Run and review supplemental public research](docs/operations/fieldwork-local.md#start-supplemental-public-research-from-an-action)
 
 ## Browse the Static Demo
 
@@ -73,12 +79,16 @@ Open `http://127.0.0.1:5173/?showcase=overview`, or choose another showcase
 route above. Static Demo uses bundled synthetic data and needs no API key, backend, provider, or
 credentials. It sends no request to the Decision Research Agent backend.
 
-## Current Default Branch Status
+## Releases
 
-Decision Research Agent v0.1.9 is the current published stable release. The
-Static Demo presentation in the current source tree is a later source change and
-is not part of that historical release. The immutable stable `v0.1.8` release
-remains unchanged.
+The v0.2.0 source adds the local Fieldwork workbench, the after-sales workflow,
+and supplemental research. Its scope and reproduction steps are in the
+[v0.2.0 release notes](docs/releases/v0.2.0.md).
+GitHub provides the published stable version and its source assets.
+[Latest stable release](https://github.com/iTao-AI/decision-research-agent/releases/latest)
+
+The previous release retains its tagged source and publication history.
+[v0.1.9 on GitHub](https://github.com/iTao-AI/decision-research-agent/releases/tag/v0.1.9)
 
 ## Research Delivery Flow
 
@@ -601,6 +611,7 @@ decision while canonical episode hold decisions remain historical evidence.
 - [Secure Local Runtime v1 Proof](docs/evidence/secure-local-runtime-v1.md)
 - [Secure Local Runtime Operations](docs/operations/secure-local-runtime.md)
 - [Talent Hiring Signal Benchmark v1](benchmarks/talent-hiring-signal-v1/README.md)
+- [v0.2.0 Release Notes](docs/releases/v0.2.0.md)
 - [v0.1.9 Release Notes](docs/releases/v0.1.9.md)
 - [v0.1.8 Release Notes](docs/releases/v0.1.8.md)
 - [v0.1.7 Release Notes](docs/releases/v0.1.7.md)

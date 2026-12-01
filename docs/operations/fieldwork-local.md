@@ -10,34 +10,46 @@ Fieldwork origin if you change the host or port.
 
 ## Start the credential-free replay
 
-Install the repository's locked Python and frontend dependencies, then run
-from the repository root. Use a new state directory for a fresh project.
+Use Python 3.11 and Node.js `22.22.2` or newer within `22.x`, or `24.15.0` or
+newer within `24.x`. Start in the root of the extracted release source or a
+checkout. Dependency installation can use the package registries. The replay
+itself needs no credentials, provider, MKE installation, or external table.
 
 ```sh
+python3.11 -m venv .venv
+. .venv/bin/activate
+python -m pip install --no-deps -r constraints.txt
 npm --prefix frontend ci
 npm --prefix frontend run build
-PYTHON_DOTENV_DISABLED=1 python -m fieldwork.web --root output/fieldwork-demo
+PYTHON_DOTENV_DISABLED=1 python -m fieldwork.web --mode replay --root output/fieldwork-demo
 ```
 
 Open [Fieldwork](http://127.0.0.1:7195/fieldwork). This mode uses stored exact
 readbacks for the three fictional PDFs shipped under `examples/fieldwork/`
-and scripted suggestions. Each browser operation still goes through the
-local service and durable project database.
+and scripted suggestions. Each page action goes through the local service and
+its project database. Upload the bundled files from the extracted source;
+regenerated PDF bytes may have different fingerprints. Use a new `--root` for
+a fresh project, or reuse it to resume the same project. Previously saved
+operator exercises and their data are local to their original machine. These
+steps create a separate, reproducible exercise from the source archive.
 
 ### Three-minute walkthrough
 
 1. **0:00–0:45** Review the initial recommendation and the frozen interview
    and pilot commitments. In **变更收件箱**, submit the PDF from
-   `examples/fieldwork/A/` as new material.
+   [scenario A](../../examples/fieldwork/A/pilot-arrangement-letter.pdf) as
+   new material.
 2. **0:45–1:30** Analyze the submitted material. In **阶段评审**, compare the
    prior arrangement to the proposal. Open the demo decision's citation and
    confirm the quoted words and page. Confirm the proposed changes.
 3. **1:30–2:15** Reload the workbench, open **交付成果** and download V2 JSON
    and Markdown. The workbench still shows **现场调查**.
-4. **2:15–3:00** Submit the identically named PDF from `examples/fieldwork/B/`
+4. **2:15–3:00** Submit the identically named
+   [scenario B](../../examples/fieldwork/B/pilot-arrangement-letter.pdf) PDF
    as a replacement. The next proposal distinguishes internal rehearsal from
-   customer display. Review the previous evidence in the history. Use the C
-   document to see an acknowledgement leave a concrete question for IT.
+   customer display. Review the previous evidence in the history. In a fresh
+   project, [scenario C](../../examples/fieldwork/C/pilot-arrangement-letter.pdf)
+   is a receipt that leaves a concrete question for IT.
 
 Before starting another workflow, use a fresh state directory or build on the
 recorded history. Closing the page and restarting the service preserve state.
@@ -56,45 +68,52 @@ The field investigation still shows independently supported work that can contin
 
 ## Start supplemental public research from an action
 
-The after-sales project offers a research draft from a confirmed action to
-walk through prepared samples. The action uses the original customer reply,
-work order and confirmed feedback in Fieldwork. A separate Research service
-receives the public-method questions that the operator reviews on the draft.
+Use the [after-sales sandbox](fieldwork-after-sales.md#先用本地模拟表走查) to
+confirm sample preparation and accept the reviewed walkthrough arrangement.
+The confirmed action opens a research draft. The original customer reply,
+work order and confirmed feedback stay in Fieldwork. A separate Research
+service receives the public-method questions and report language shown in
+the draft's outbound preview.
 
 Run the Research API as an explicit public-only deployment with a new,
 dedicated SQLite path. Provide the selected model endpoint and credential,
 the Tavily credential, and no private connectors, tracing or provider proxies
-in that process. Leave the Research API secret unset for this loopback-only
-connection. Keep provider credentials in the operator's private service environment.
-For a local HTTP model fixture, use an explicit loopback address. An
-independently configured general Research service can continue on its own
-port and database.
+in that process. Set `LLM_MODEL`, an explicit model endpoint and its matching
+credential (`OPENAI_BASE_URL` and `OPENAI_API_KEY`, or the selected DeepSeek
+configuration), and `TAVILY_API_KEY` in the private process environment. Leave
+`API_SECRET` empty or unset for this loopback connection. A separately
+configured general Research service can continue on its own port and database.
 
 ```sh
-DECISION_RESEARCH_AGENT_PUBLIC_RESEARCH=true \
-DECISION_RESEARCH_AGENT_DB_PATH=/absolute/path/to/public-research.sqlite3 \
+mkdir -p output
+PYTHON_DOTENV_DISABLED=1 DECISION_RESEARCH_AGENT_PUBLIC_RESEARCH=true \
+DECISION_RESEARCH_AGENT_DB_PATH="$PWD/output/public-research.sqlite3" \
 LLM_FALLBACK_MODEL=disabled \
   python -m uvicorn api.server:app --host 127.0.0.1 --port 8761 --no-proxy-headers
 
+# In the Fieldwork terminal, restart with the same sandbox state and MKE executable.
 PYTHON_DOTENV_DISABLED=1 python -m fieldwork.web \
-  --root output/fieldwork-demo --research-api http://127.0.0.1:8761
+  --root "$fieldwork_state" --mode mke-replay --mke "$FIELDWORK_MKE" \
+  --port 7207 --sandbox-bitable --research-api http://127.0.0.1:8761
 ```
 
-1. In the action queue, open the research draft from the confirmed sample
-   walkthrough. Review the local evidence separately from the question set
-   and report language the Research service will receive. Edit only the
-   public-method questions, then check the outbound preview and submit.
-2. Return to the action while research runs. Reopen the linked report to
-   read native findings and citations. Compare them with the separately
-   shown business facts. State how a finding applies and name the role to
-   consult if the evidence is insufficient.
+1. In the action queue, use **研究走查方法** on the confirmed sample
+   walkthrough. Compare **项目里供我参考的材料** and
+   **即将发给研究服务的内容**. Verify the public-method questions and
+   report language before submitting the preview.
+2. Return to the action while research runs. Use **打开研究报告** when
+   results are ready. Check **通用研究发现** and native citations alongside
+   **项目事实与原句**. Record an applicability decision or the role to consult
+   in **本项目适用判断**.
 3. Reopen the action after refresh or restart with the same two databases.
    The judgment and its basis persist. A changed project revision moves
    the prior judgment into history and requires a new applicability check.
 
-Use **保存待核事项** to record a question and the role who can answer it
-even before submitting research or while the Research service is unavailable.
-The follow-up stays in Fieldwork, alongside any later research judgment.
+To practice without any Research deployment, leave out `--research-api`.
+Open the draft to inspect the proposed outbound content. Back on the action,
+use **保存待核事项** to record a question and its responsible role locally.
+This also works while the Research service is unavailable, and the follow-up
+can be read alongside any later research judgment.
 
 If the starting reply was lost, use the draft's explicit retry against the
 same Research store. Returning to the action, refreshing, or opening a
@@ -105,6 +124,24 @@ Stop the Research service for database maintenance. Moving or replacing its
 SQLite file changes the identity used for retry on startup. Reconcile
 outstanding requests before any backup restore. Overwriting an existing
 database file in place can preserve its identity and is unsupported.
+
+### Reproduce the research boundaries without provider calls
+
+Use the locked environment from the replay. The Fieldwork integration tests
+exercise outbound preview, keyed acceptance and recovery over loopback with a
+controlled Research HTTP peer. The isolation tests exercise the native public
+run with a synthetic model and search fixture.
+
+```sh
+PYTHON_DOTENV_DISABLED=1 LANGSMITH_TRACING=false LANGCHAIN_TRACING_V2=false \
+  python -m pytest -q tests/integration/test_fieldwork_supplemental_research.py \
+  tests/unit/test_fieldwork_research_isolation.py
+```
+
+For an independent browser and CLI exercise of the native report reader, use
+the [provider-free Research fixture service](research-evidence-delivery.md#temporary-api-for-actual-reader-observation).
+That fixture has its own fixed questions. The Fieldwork draft uses the dedicated
+public Research service shown above.
 
 ### Resume the same project after a new reply
 

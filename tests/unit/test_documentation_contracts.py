@@ -934,24 +934,24 @@ def test_v0_1_5_release_prep_documents_secure_local_runtime_boundaries() -> None
     assert "v0.1.5 Release Notes" in current_discovery
     assert "v0.1.6 Release Notes" in current_discovery
     assert (
-        "Decision Research Agent v0.1.9 is the current published stable release."
+        "https://github.com/iTao-AI/decision-research-agent/releases/latest"
         in current_discovery
     )
 
 
-def test_docs_index_separates_historical_v0_1_8_from_current_v0_1_9() -> None:
+def test_docs_index_separates_publication_from_source_release_notes() -> None:
     docs_index = (PROJECT_ROOT / "docs" / "README.md").read_text(encoding="utf-8")
-    normalized = _collapsed(docs_index)
 
-    assert "The current published stable release is `v0.1.9`." in normalized
-    assert (
-        "Its tagged Release, source archive, and immutable release-note and changelog identities are recorded by the public-neutral publication contract."
-        in normalized
-    )
-    assert "The historical stable `v0.1.8` Release Notes remain immutable." in normalized
-    assert (
-        "This does not claim deployment, provider-backed execution, or business impact."
-        in normalized
+    assert "https://github.com/iTao-AI/decision-research-agent/releases/latest" in docs_index
+    assert "[v0.2.0 Release Notes](releases/v0.2.0.md)" in docs_index
+    assert "[v0.1.9 Release Notes](releases/v0.1.9.md)" in docs_index
+    assert "[v0.1.8 Release Notes](releases/v0.1.8.md)" in docs_index
+    assert any(
+        ref in docs_index
+        for ref in (
+            "superpowers/plans/2026-09-01-v0-1-9-bounded-release-implementation-plan.md",
+            "https://github.com/iTao-AI/decision-research-agent/releases/tag/v0.1.9",
+        )
     )
 
 

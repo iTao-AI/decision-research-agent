@@ -229,6 +229,51 @@ def test_first_scoped_permission_can_be_used_before_the_restriction():
     assert validate_case_review(raw, rows, "letter", "order")["demo_use"] == "customer"
 
 
+@pytest.mark.parametrize("amendment", [
+    "本许可自即日起暂停执行。",
+    "本许可暂停。",
+    "LM-19 停止执行。",
+    "上述 11 月 27 日 14:00 的对客走查改期，具体时间待定。",
+    "原定 11 月 27 日 14:00 的对客走查改为 11 月 28 日 16:00。",
+])
+def test_current_permission_pause_or_same_session_move_blocks_preview(amendment):
+    rows, raw = scoped_permission()
+    rows[0]["text"] += "\n" + amendment
+    result = validate_case_review(raw, rows, "letter", "order")
+    assert result["demo_use"] == "pending" and not result["prose_basis"]
+    authority = result["demo_authorization"]
+    assert authority["owner"] == "客户许可登记岗" and authority["gaps"]
+    assert any(citation["quote"] == amendment for row in authority["findings"]
+               for citation in row["citations"])
+
+
+@pytest.mark.parametrize("amendment", [
+    "其他工单 XX-01 的 11 月 27 日 14:00 对客走查改期，具体时间待定。",
+    "此前 11 月 25 日 10:00 的访谈改为 11 月 27 日 14:00。",
+    "11 月 27 日 14:00 的访谈改为 11 月 28 日 16:00。",
+    "11 月 27 日 14:00 的对客走查无需改期，按原安排继续。",
+    "11 月 27 日 14:00 的对客走查如需改期，应重新申请许可。",
+    "11 月 27 日 14:00 的内部复核改期，客户走查按原安排继续。",
+    "11 月 27 日 14:00 的内部走查改期，客户走查按原安排继续。",
+])
+def test_nonoperative_schedule_language_keeps_the_approved_session(amendment):
+    rows, raw = scoped_permission()
+    rows[0]["text"] += "\n" + amendment
+    result = validate_case_review(raw, rows, "letter", "order")
+    assert result["demo_use"] == "customer" and result["demo_scope"] == NEW_SCOPE
+
+
+@pytest.mark.parametrize("amendment", [
+    "本许可已暂缓执行。",
+    "12 月 2 日周三走查改期，时间待定。",
+])
+def test_legacy_grant_cannot_preview_a_paused_or_rescheduled_session(amendment):
+    _, rows, raw = representative()
+    rows[0]["text"] += "\n" + amendment
+    result = validate_case_review(raw["case_review"], rows, "letter", "order")
+    assert result["demo_use"] == "pending" and not result["prose_basis"]
+
+
 def test_documented_sample_permission_does_not_require_closure_signoff():
     rows, raw = scoped_permission()
     raw["signoff"]["order_ref"] = ""

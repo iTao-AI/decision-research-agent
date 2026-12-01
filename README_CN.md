@@ -10,13 +10,15 @@ Decision Research Agent 把开放研究问题整理成带来源依据的研究�
 
 ## Fieldwork 项目工作台
 
-用北辰装备售后试点这一模拟客户案例，演示本地业务变更从 PDF 取证、核对建议和原句，到人工确认和按版本交付的过程。实跑模式使用本地 MKE，离线回放随仓库提供三份 PDF，无需凭据。
+用北辰装备的合成售后试点体验 PDF 取证、建议和原句核对、人工确认及按版本交付。可以直接运行无需凭据的内置回放，也可用已安装的 MKE CLI 实读工单和回函，再用本地模拟表练习任务登记和反馈。
+
+从已确认的售后行动还可以打开补充研究草稿，核对问题后发送给独立的 Research 服务。返回事项后，可打开带原生引文的研究发现、核对项目事实，并记录自己的适用判断。
 
 ![Fieldwork 项目现场，虚构试点已确认 V2](docs/assets/fieldwork/overview.jpg)
 
-[启动工作台并跟随三分钟演示](docs/operations/fieldwork-local.md)
-
-[实操售后签认核查、样本任务读回和复研](docs/operations/fieldwork-after-sales.md)
+- [启动无需凭据的 Fieldwork 回放](docs/operations/fieldwork-local.md#start-the-credential-free-replay)
+- [使用已安装的 MKE 和本地模拟表走查售后案例](docs/operations/fieldwork-after-sales.md)
+- [从已确认事项发起并复核补充研究](docs/operations/fieldwork-local.md#start-supplemental-public-research-from-an-action)
 
 ## 浏览 Static Demo
 
@@ -48,11 +50,15 @@ npm run dev -- --host 127.0.0.1
 
 打开 `http://127.0.0.1:5173/?showcase=overview`，或访问上面的其他展示路由。Static Demo 使用内置合成资料，不需要 API key、backend、provider 或凭据，也不会向 Decision Research Agent backend 发送请求。
 
-## 当前默认分支状态
+## 版本发布
 
-Decision Research Agent v0.1.9 是当前已发布的 stable release。当前源码中的
-Static Demo 展示界面属于后续源码变更，不包含在该历史版本中。不可变的
-stable `v0.1.8` release 仍保持不变。
+v0.2.0 源码包含本地 Fieldwork 工作台、售后走查和补充研究。
+变更范围与复跑方式见 [v0.2.0 发布说明](docs/releases/v0.2.0.md)。
+已发布的稳定版本及其源码可从 GitHub 获取。
+[最新稳定版本](https://github.com/iTao-AI/decision-research-agent/releases/latest)
+
+上一版本的标签及发布记录可在 GitHub 查阅。
+[v0.1.9 历史版本](https://github.com/iTao-AI/decision-research-agent/releases/tag/v0.1.9)
 
 ## Research Delivery Flow
 
@@ -479,6 +485,7 @@ business acceptance、provider billing、exactly-once、production readiness
 - [Secure Local Runtime v1 Proof](docs/evidence/secure-local-runtime-v1.md)
 - [Secure Local Runtime Operations](docs/operations/secure-local-runtime.md)
 - [Talent Hiring Signal Benchmark v1](benchmarks/talent-hiring-signal-v1/README.md)
+- [v0.2.0 Release Notes](docs/releases/v0.2.0.md)
 - [v0.1.9 Release Notes](docs/releases/v0.1.9.md)
 - [v0.1.8 Release Notes](docs/releases/v0.1.8.md)
 - [v0.1.7 Release Notes](docs/releases/v0.1.7.md)

@@ -19,14 +19,20 @@ solely because they are complete.
 Private rationale, raw prompts, transcripts, local paths, generated review
 artifacts, and tool-specific restore data never belong in this directory.
 
-## Current v0.1.9 Release Records
+## v0.2.0 Source Release Notes
+
+- [Release notes](../releases/v0.2.0.md)
+- [Fieldwork authority and supplemental research](../decisions/fieldwork-local-authority.md)
+- [Latest published stable release](https://github.com/iTao-AI/decision-research-agent/releases/latest)
+
+## v0.1.9 Publication Record
 
 - [Release notes](../releases/v0.1.9.md)
 - [Approved implementation plan](plans/2026-09-01-v0-1-9-bounded-release-implementation-plan.md)
 
-The current published stable release is `v0.1.9`. The v0.1.9 record is
-provider-free and public-neutral. Current code, tests, release notes, Git
-identities, hosted checks, and public Release state remain authoritative.
+The v0.1.9 publication record binds the reviewed tree, tag, GitHub Release,
+and archive proof. Current code, tests, release notes, Git identities,
+hosted checks, and public Release state remain authoritative.
 
 ## Historical v0.1.8 Release Records
 

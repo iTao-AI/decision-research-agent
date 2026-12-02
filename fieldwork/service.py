@@ -5,13 +5,14 @@ import json
 import os
 from collections.abc import Callable
 from contextlib import contextmanager
+from functools import wraps
 from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Protocol
 from uuid import uuid4
 
-from .analysis import ModelFailure
+from .analysis import ModelFailure, ReplayAnalysis, paired_actions
 from .artifact import validate_offline_html
 from .mke import MkeError
 from .store import PROJECT_ID, FieldworkStore, json_text, material_view, proposal_view, seed_evidence
@@ -27,7 +28,15 @@ _EVIDENCE_FIELDS = {
 }
 _ITEM_FIELDS = {"area", "state", "priority", "action", "owner", "reason", "question", "evidence_ids"}
 _DRAFT_FIELDS = {"headline", "summary", "items"}
-_OUTCOME_FIELDS = _DRAFT_FIELDS | {"model", "usage"}
+_OUTCOME_FIELDS = _DRAFT_FIELDS | {"model", "usage", "case_review"}
+
+
+def serialized_decision(method):
+    @wraps(method)
+    def call(self, *args, **kwargs):
+        with self._exclusive("decisions"):
+            return method(self, *args, **kwargs)
+    return call
 
 
 class FieldworkError(Exception):
@@ -300,7 +309,7 @@ class FieldworkService:
         title = title.strip()
         digest = sha256(content).hexdigest()
         with self._exclusive("intake"):
-            with self.store.connect(write=True) as db:
+            with self._exclusive("decisions"), self.store.connect(write=True) as db:
                 identity = self._intake_request(db, title, digest, replace)
                 if identity is None:
                     return self.store.project(db, self.mode)
@@ -331,7 +340,7 @@ class FieldworkService:
                 self.store.supersede(db)
                 return self.store.project(db, self.mode)
 
-    def _begin_analysis(self, material_id, run_id):
+    def _begin_analysis(self, material_id, run_id, work_order_id=None):
         with self.store.connect(write=True) as db:
             if self.store.intake_pending(db):
                 raise _intake_pending()
@@ -349,6 +358,15 @@ class FieldworkService:
             }
             project["confirmed"] = {key: value for key, value in view["confirmed"].items() if key != "evidence"}
             project["material"] = material
+            if work_order_id is not None:
+                order = self.store.material(db, work_order_id)
+                if work_order_id == material_id or (order and order["sha256"] == material["sha256"]):
+                    raise FieldworkError("duplicate_case_material", "回函与工单须是两份不同资料。", 422)
+                if order is None or order["state"] != "active":
+                    raise FieldworkError("stale_work_order", "请选择当前已登记的工单。", 409)
+                project["work_order"] = material_view(order)
+                project["prepared_samples"] = self.store.prepared_samples(db, material_id, work_order_id, view["confirmed"])
+                project["sample_prepared"] = bool(project["prepared_samples"])
             self.store.reconcile_interrupted_analyses(db)
             db.execute(
                 """INSERT INTO analysis_runs(id, material_id, basis_revision, mode, status, input_json)
@@ -357,10 +375,10 @@ class FieldworkService:
             )
             return material, project
 
-    def analyze(self, material_id):
+    def analyze(self, material_id, work_order_id=None):
         with self._exclusive("analysis", wait=False):
             run_id = f"fieldwork_run_{uuid4().hex}"
-            material, project = self._begin_analysis(material_id, run_id)
+            material, project = self._begin_analysis(material_id, run_id, work_order_id)
             audit_output = None
             phase = "evidence"
             try:
@@ -368,10 +386,16 @@ class FieldworkService:
                     f"{project['stage']}：周三演示及样本用法、对外或内部授权，"
                     "实时接口读取条件、现场访谈和需确认的安排。"
                 )
-                selected = self.backend.select(material, query, run_id)
-                if not isinstance(selected, list) or not selected:
-                    raise FieldworkError("evidence_unavailable", "当前资料没有可核对的原句。", 422)
-                evidence = [_checked_evidence(item, material, run_id) for item in selected]
+                materials = [(material, query)]
+                if work_order_id is not None:
+                    materials = [(material, query + "签认授权、签认人、时间、工单范围与关闭确认。"),
+                                 (project["work_order"], "售后工单处理与验证、跨班交接、客户签认范围、待处理问题、关单记录和走查样本。")]
+                evidence = []
+                for source, source_query in materials:
+                    selected = self.backend.select(source, source_query, run_id)
+                    if not isinstance(selected, list) or not selected:
+                        raise FieldworkError("evidence_unavailable", "所选资料中有一份没有可核对的原句。", 422)
+                    evidence.extend(_checked_evidence(item, source, run_id) for item in selected)
                 evidence.extend(seed_evidence(run_id))
                 if len({item["id"] for item in evidence}) != len(evidence):
                     raise FieldworkError("evidence_mismatch", "本次选段含重复的引用身份。", 502)
@@ -386,6 +410,32 @@ class FieldworkService:
                 output = self.analyzer(actual_input["project"], actual_input["evidence"])
                 audit_output = _audit_output(output)
                 draft = _validate_draft(output, evidence)
+                if work_order_id is not None:
+                    from .case_review import bind_case_prose, paired_sources, validate_case_review
+                    try:
+                        letters, orders = paired_sources(evidence, material_id, work_order_id)
+                        complete = all(
+                            sorted((entry["page_start"], entry["page_end"]) for entry in rows)
+                            == [(page, page) for page in range(1, source["total_pages"] + 1)]
+                            for rows, source in ((letters, material), (orders, project["work_order"]))
+                        )
+                        fixture = self.mode != "live" and type(self.analyzer) is ReplayAnalysis
+                        review = validate_case_review(output.get("case_review"), evidence, material_id, work_order_id,
+                                                      fixture=fixture, complete=complete)
+                        if fixture:
+                            prose = bind_case_prose({**review, "signoff": review["signoff"].copy(),
+                                                    "work_order": review["work_order"].copy()}, letters, orders, complete)
+                            # Preserve the labeled fixture's decision for display; even the
+                            # rehearsal connector must pass the current prose gate.
+                            review["prose_basis"] = prose["prose_basis"]
+                        else:
+                            draft.update(paired_actions(project, evidence, review))
+                        draft["case_review"] = review
+                    except ValueError:
+                        raise _invalid_proposal() from None
+                    draft["work_order_id"] = work_order_id
+                elif "case_review" in output:
+                    raise _invalid_proposal()
             except Exception as cause:
                 if isinstance(cause, FieldworkError):
                     error = cause
@@ -432,6 +482,7 @@ class FieldworkService:
                 return self.store.project(db, self.mode)
         raise _stale_proposal()
 
+    @serialized_decision
     def review(self, proposal_id, decision, feedback):
         if decision not in ("accept", "return") or not _text(feedback, minimum=0):
             raise FieldworkError("invalid_review", "请选择确认方式并核对意见。", 422)
@@ -462,6 +513,9 @@ class FieldworkService:
                     "proposal_id": proposal_id,
                     **{key: proposal[key] for key in ("headline", "summary", "items", "evidence")},
                 }
+                if "case_review" in proposal:
+                    snapshot.update(case_review=proposal["case_review"], work_order_id=proposal["work_order_id"],
+                                    correspondence_id=proposal["material_id"])
                 db.execute(
                     "INSERT INTO confirmed(version, proposal_id, snapshot) VALUES (?, ?, ?)",
                     (version, proposal_id, json_text(snapshot)),
@@ -472,10 +526,14 @@ class FieldworkService:
                 )
             return self.store.project(db, self.mode)
 
+    @serialized_decision
     def progress(self, sample_prepared):
         if type(sample_prepared) is not bool:
             raise FieldworkError("invalid_progress", "请选择样本准备状态。", 422)
         with self.store.connect(write=True) as db:
+            view = self.store.project(db, self.mode)
+            if "case_review" in view["confirmed"] or "case_review" in (view["proposal"] or {}):
+                raise FieldworkError("paired_progress_requires_readback", "请从走查任务读回并核对两份样本。", 409)
             changed = db.execute(
                 """UPDATE project SET sample_prepared = ?, revision = revision + 1
                    WHERE singleton = 1 AND sample_prepared != ?""",

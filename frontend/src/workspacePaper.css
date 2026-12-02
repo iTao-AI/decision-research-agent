@@ -658,3 +658,17 @@
     border-radius: 0;
   }
 }
+
+.dra-workspace .dw-chrome > .dra-workspace-nav > nav { gap: 5px; }
+.dra-workspace .dw-chrome > .dra-workspace-nav > nav > a { min-height: 36px; padding: 0 8px; }
+@media (max-width: 550px) {
+  .dra-workspace.dw-paper .dw-header .dw-chrome {
+    min-height: auto;
+    padding-block: 7px;
+    gap: 4px 10px;
+    flex-wrap: wrap;
+  }
+  .dra-workspace.dw-paper .dw-header .dw-chrome > nav { margin-left: auto; }
+  .dra-workspace .dw-chrome > .dra-workspace-nav > nav { gap: 0; }
+  .dra-workspace .dw-chrome > .dra-workspace-nav > nav > a { padding: 0 6px; }
+}

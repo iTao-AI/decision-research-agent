@@ -12,6 +12,7 @@ import pytest
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+LATEST_RELEASE_URL = "https://github.com/iTao-AI/decision-research-agent/releases/latest"
 V010_RELEASE_NOTES = PROJECT_ROOT / "docs" / "releases" / "v0.1.0.md"
 V011_RELEASE_NOTES = PROJECT_ROOT / "docs" / "releases" / "v0.1.1.md"
 V012_RELEASE_NOTES = PROJECT_ROOT / "docs" / "releases" / "v0.1.2.md"
@@ -131,11 +132,17 @@ def _assert_v0_1_5_public_release_corpus_has_no_premature_claims() -> None:
 def test_current_release_version_is_consistent() -> None:
     package = json.loads(_read(PROJECT_ROOT / "frontend" / "package.json"))
     lock = json.loads(_read(PROJECT_ROOT / "frontend" / "package-lock.json"))
+    changelog = _read(PROJECT_ROOT / "CHANGELOG.md")
+    latest = re.search(r"^## \[(\d+\.\d+\.\d+)\] - \d{4}-\d{2}-\d{2}$", changelog, re.M)
 
-    assert _read(PROJECT_ROOT / "VERSION").strip() == "0.1.9"
-    assert package["version"] == "0.1.9"
-    assert lock["version"] == "0.1.9"
-    assert lock["packages"][""]["version"] == "0.1.9"
+    assert latest is not None
+    version = latest.group(1)
+    assert _read(PROJECT_ROOT / "VERSION").strip() == version
+    assert package["version"] == version
+    assert lock["version"] == version
+    assert lock["packages"][""]["version"] == version
+    notes = PROJECT_ROOT / "docs" / "releases" / f"v{version}.md"
+    assert _read(notes).splitlines()[0] == f"# Decision Research Agent v{version}"
     assert V019_RELEASE_NOTES.exists()
     assert V018_RELEASE_NOTES.exists()
     assert V017_RELEASE_NOTES.exists()
@@ -363,15 +370,11 @@ def test_changelog_preserves_published_release_boundary() -> None:
 
 def test_v0_1_9_records_exact_post_v0_1_8_inventory_without_release_promise() -> None:
     changelog = _read(PROJECT_ROOT / "CHANGELOG.md")
-    unreleased = changelog.split("## [Unreleased]", 1)[1].split(
-        "## [0.1.9] - 2026-09-01", 1
-    )[0]
     current_release = changelog.split("## [0.1.9] - 2026-09-01", 1)[1].split(
         "## [0.1.8] - 2026-07-30", 1
     )[0]
     normalized = _collapsed(current_release)
 
-    assert not unreleased.strip()
     assert tuple(re.findall(r"^### (.+)$", current_release, re.MULTILINE)) == (
         "Frontend lock/security maintenance",
         "Native showcase/provenance",
@@ -443,19 +446,14 @@ def test_security_policy_matches_current_release_surface() -> None:
     security = _read(PROJECT_ROOT / "SECURITY.md")
 
     required = [
-        "Decision Research Agent v0.1.9 is the current published stable release.",
-        "context reliability",
-        "privacy-safe observation",
-        "strict citation",
-        "evidence-gated offline verification",
-        "crash-safe single-node recovery",
-        "single-node",
-        "run dispatch",
-        "failure cause",
-        "Agent Research Operations Console",
-        "loopback-only",
+        LATEST_RELEASE_URL,
+        "FastAPI backend",
+        "Research console and opt-in Fieldwork workbench",
+        "loopback backend",
         "does not accept credentials",
-        "not a publicly hosted service",
+        "Fieldwork is an opt-in single-operator service bound to IPv4 loopback",
+        "Its write routes reject foreign origins",
+        "Hosted console or Fieldwork operations",
         "API keys must be provided through environment variables",
         "Do not disclose suspected vulnerabilities in public Issues or pull requests.",
         "LangSmith traces are privacy-first by default",
@@ -468,10 +466,6 @@ def test_security_policy_publishes_current_runtime_controls() -> None:
     security = _read(PROJECT_ROOT / "SECURITY.md")
     normalized = " ".join(security.split())
 
-    assert (
-        "Decision Research Agent v0.1.9 is the current published stable release."
-        in normalized
-    )
     assert "Decision Research Agent v0.1.8 ships" not in normalized
     assert "The source template uses `API_SECRET=`" in normalized
     assert "Compose requires non-empty" in normalized
@@ -690,6 +684,11 @@ def test_current_release_and_history_remain_discoverable() -> None:
     readme = _read(PROJECT_ROOT / "README.md")
     readme_cn = _read(PROJECT_ROOT / "README_CN.md")
     docs_index = _read(PROJECT_ROOT / "docs" / "README.md")
+    for text in (readme, readme_cn, docs_index):
+        assert LATEST_RELEASE_URL in text
+    assert "[v0.2.0 Release Notes](docs/releases/v0.2.0.md)" in readme
+    assert "[v0.2.0 Release Notes](docs/releases/v0.2.0.md)" in readme_cn
+    assert "[v0.2.0 Release Notes](releases/v0.2.0.md)" in docs_index
     assert "[v0.1.9 Release Notes](docs/releases/v0.1.9.md)" in readme
     assert "[v0.1.9 Release Notes](docs/releases/v0.1.9.md)" in readme_cn
     assert "[v0.1.9 Release Notes](releases/v0.1.9.md)" in docs_index
@@ -720,10 +719,6 @@ def test_current_release_and_history_remain_discoverable() -> None:
     assert "[v0.1.0 Release Notes](docs/releases/v0.1.0.md)" in readme
     assert "[v0.1.0 Release Notes](docs/releases/v0.1.0.md)" in readme_cn
     assert "[v0.1.0 Release Notes](releases/v0.1.0.md)" in docs_index
-    assert (
-        "- [v0.1.9 Release Notes](releases/v0.1.9.md) — current published stable release"
-        in docs_index
-    )
     assert (
         "- [v0.1.8 Release Notes](releases/v0.1.8.md) — historical stable tool-safety,"
         in docs_index

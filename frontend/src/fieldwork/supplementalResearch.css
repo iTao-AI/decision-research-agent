@@ -1,0 +1,70 @@
+.dra-workspace.dw-supplement {
+  background: var(--dw-home-paper);
+}
+
+.dw-supplement-content {
+  width: var(--dw-home-width);
+  max-width: 1050px;
+  margin: 0 auto;
+  padding: clamp(24px, 5vw, 56px) 0 64px;
+}
+
+.dw-supplement-heading { margin-bottom: 23px; }
+.dw-supplement-heading p { margin: 0; color: var(--dw-muted); }
+.dw-supplement-heading h1 { margin: 2px 0 7px; font-size: clamp(29px, 5vw, 47px); line-height: 1.24; letter-spacing: -.035em; }
+.dw-supplement-return { white-space: nowrap; text-decoration: none; }
+.dw-supplement-grid {
+  display: grid;
+  grid-template-columns: minmax(230px, 1fr) minmax(0, 2fr);
+  gap: clamp(16px, 3vw, 30px);
+  align-items: start;
+}
+
+.dw-supplement-local,
+.dw-supplement-outbound {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--dw-line);
+  border-radius: 7px;
+  background: #fff;
+}
+
+.dw-supplement .dw-supplement-local h2,
+.dw-supplement .dw-supplement-outbound h2 { margin: 0 0 9px; font-size: 16px; }
+.dw-supplement-local p { margin: 6px 0; }
+.dw-supplement-local details { margin-top: 9px; }
+.dw-supplement-local blockquote { margin: 8px 0; padding-left: 9px; border-left: 2px solid #cdd6f1; }
+.dw-supplement-outbound { margin-top: 10px; background: #f5f7ff; border-color: #d1d9ee; }
+.dw-supplement-outbound :is(dl, p, ol) { margin: 0; }
+
+.dw-supplement-outbound dl {
+  grid-template-columns: minmax(0, 1fr) minmax(0, .8fr);
+  gap: 8px 20px;
+}
+
+.dw-supplement-outbound dl > div { min-width: 0; }
+.dw-supplement-outbound dl > div:last-child { grid-column: 1 / -1; }
+.dw-supplement-outbound :is(dt, dd) { font-family: inherit; }
+.dw-supplement-outbound dt { margin-bottom: 2px; }
+.dw-supplement-outbound dd { white-space: pre-wrap; }
+.dw-supplement-outbound ol { padding: 0; list-style: none; }
+.dw-supplement-outbound li { display: grid; grid-template-columns: 2em minmax(0, 1fr); gap: 7px; margin-top: 4px; white-space: pre-wrap; }
+.dw-supplement-outbound .dw-supplement-preview-label { margin-top: 10px; }
+.dw-supplement-outbound ol + p { margin-top: 7px; color: var(--dw-muted); font-size: 13px; }
+.dw-supplement-notice { margin: 14px 0 0; padding: 9px 12px; border-left: 3px solid #b4c3e9; background: #f0f3fb; }
+.dw-supplement-work { min-width: 0; }
+.dra-workspace.dw-supplement .dw-composer { margin: 0; min-width: 0; }
+.dra-workspace.dw-supplement .dw-composer .dw-supplement-outbound { margin-inline: 15px; }
+.dra-workspace.dw-supplement .dw-composer .dw-form-end { margin-top: 11px; padding: 0 15px 12px; border: 0; }
+.dw-supplement .research-scope-row-heading button { border: 0; padding: 4px 7px; border-radius: 4px; background: #eef0f5; color: #3c496c; }
+.dw-supplement-report { margin-top: 30px; border-top: 1px solid var(--dw-line); }
+.dw-supplement-report-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dw-supplement-report-title h2 { font-size: 18px; }
+.dw-supplement .dw-report { padding-inline: 0; }
+
+@media (max-width: 700px) {
+  .dw-supplement-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 460px) {
+  .dw-supplement-outbound dl { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}

@@ -2,13 +2,17 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import nullcontext
 from pathlib import Path
 import uuid
+
+from langsmith import tracing_context
 
 from agent.deepagents_harness import build_generic_harness
 from agent.llm import model
 from agent.profile_agents import compile_profile_agent
 from agent.profile_registry import AgentFactory, profile_registry
+from agent.research_deployment import PUBLIC_RESEARCH_ENABLED, PUBLIC_RESEARCH_PROFILES
 from agent.run_result import (
     AgentRunAccumulator,
     AgentRunResult,
@@ -24,7 +28,7 @@ from api.operator_diagnostics import (
 
 project_root = Path(__file__).parents[1].resolve()
 
-_generic_harness = build_generic_harness(model=model)
+_generic_harness = build_generic_harness(model=model, public_only=PUBLIC_RESEARCH_ENABLED)
 main_agent = _generic_harness.graph
 agent_factory = AgentFactory(
     profile_registry,
@@ -37,6 +41,8 @@ agent_factory = AgentFactory(
 )
 
 def _selected_harness(profile_id: str):
+    if PUBLIC_RESEARCH_ENABLED and profile_id not in PUBLIC_RESEARCH_PROFILES:
+        raise KeyError("profile_unavailable_in_public_research")
     harness = _generic_harness.with_profile_graph("generic", main_agent)
     if profile_id != "generic":
         harness = harness.with_profile_graph(
@@ -99,15 +105,17 @@ async def run_deep_agent(
 ) -> AgentRunResult:
     """Execute one request through the application-owned harness port."""
     resolved_thread_id = thread_id or str(uuid.uuid4())
-    return await _execution_service(profile_id).execute(
-        task_query,
-        resolved_thread_id,
-        run_id=run_id,
-        segment_id=segment_id,
-        outcome_box=outcome_box,
-        profile_id=profile_id,
-        scope=scope,
-    )
+    trace = tracing_context(enabled=False) if PUBLIC_RESEARCH_ENABLED else nullcontext()
+    with trace:
+        return await _execution_service(profile_id).execute(
+            task_query,
+            resolved_thread_id,
+            run_id=run_id,
+            segment_id=segment_id,
+            outcome_box=outcome_box,
+            profile_id=profile_id,
+            scope=scope,
+        )
 
 
 if __name__ == "__main__":

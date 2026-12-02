@@ -14,7 +14,6 @@ from scripts.console_showcase_contracts import (
     load_showcase_manifest,
     verify_showcase_assets,
 )
-from scripts.release_publication_contract import PUBLISHED_ENTRYPOINT_MARKERS
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -321,7 +320,7 @@ def test_readmes_lead_with_showcase_browsing_and_no_key_static_demo() -> None:
     english_sections = [
         "## Browse the Static Demo",
         "## Run Static Demo",
-        "## Current Default Branch Status",
+        "## Releases",
         "## Research Delivery Flow",
         "## Engineering Judgments",
         "## Run With the Backend",
@@ -332,7 +331,7 @@ def test_readmes_lead_with_showcase_browsing_and_no_key_static_demo() -> None:
     chinese_sections = [
         "## 浏览 Static Demo",
         "## 运行 Static Demo",
-        "## 当前默认分支状态",
+        "## 版本发布",
         "## Research Delivery Flow",
         "## 三个工程判断",
         "## 使用 Backend 运行",
@@ -383,18 +382,19 @@ def test_readmes_distinguish_current_source_showcase_from_published_releases() -
     english = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
     chinese = (PROJECT_ROOT / "README_CN.md").read_text(encoding="utf-8")
 
-    assert english.index("## Current Default Branch Status") < english.index(
+    assert english.index("## Releases") < english.index(
         "## Research Delivery Flow"
     )
-    assert chinese.index("## 当前默认分支状态") < chinese.index(
+    assert chinese.index("## 版本发布") < chinese.index(
         "## Research Delivery Flow"
     )
+    for readme in (english, chinese):
+        assert "docs/releases/v0.2.0.md" in readme
+        assert "https://github.com/iTao-AI/decision-research-agent/releases/latest" in readme
+        assert "https://github.com/iTao-AI/decision-research-agent/releases/tag/v0.1.9" in readme
 
     english_normalized = " ".join(english.split())
     for phrase in (
-        PUBLISHED_ENTRYPOINT_MARKERS["README.md"],
-        "The Static Demo presentation in the current source tree is a later source change and is not part of that historical release.",
-        "The immutable stable `v0.1.8` release remains unchanged.",
         "at most 4096 UTF-8 bytes",
         "service-owned state through the existing API contract",
         "health service identifier use `decision-research-agent`",
@@ -403,9 +403,6 @@ def test_readmes_distinguish_current_source_showcase_from_published_releases() -
 
     chinese_normalized = " ".join(chinese.split())
     for phrase in (
-        PUBLISHED_ENTRYPOINT_MARKERS["README_CN.md"],
-        "当前源码中的 Static Demo 展示界面属于后续源码变更，不包含在该历史版本中。",
-        "不可变的 stable `v0.1.8` release 仍保持不变。",
         "最多 4096 UTF-8 bytes",
         "通过现有 API contract 消费 service-owned state",
         "health service ID 均使用 `decision-research-agent`",

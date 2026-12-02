@@ -1,11 +1,14 @@
 """Tavily internet search tool with unified retry and timeout handling."""
 import asyncio
+from contextlib import ExitStack
 import os
 from threading import RLock
 from typing import Literal
 
 from langchain_core.tools import tool
+import requests
 
+from agent.research_deployment import PUBLIC_RESEARCH_ENABLED
 from agent.source_url_policy import filter_publishable_search_response
 from api.context import get_run_context, get_thread_context
 from api.monitor import monitor
@@ -29,19 +32,25 @@ async def _tavily_search(
     """
     from tavily import TavilyClient
 
-    client = TavilyClient(api_key=os.getenv("TAVILY_API_KEY"))
-    loop = asyncio.get_running_loop()
-    result = await loop.run_in_executor(
-        None,
-        lambda: client.search(
-            query,
-            max_results=max_results,
-            include_raw_content=include_raw_content,
-            topic=topic,
-            timeout=timeout,
-            include_domains=include_domains or None,
-        ),
-    )
+    def search():
+        with ExitStack() as stack:
+            kwargs = {"api_key": os.getenv("TAVILY_API_KEY")}
+            if PUBLIC_RESEARCH_ENABLED:
+                session = stack.enter_context(requests.Session())
+                session.trust_env = False
+                session.max_redirects = 0
+                kwargs["session"] = session
+            client = TavilyClient(**kwargs)
+            return client.search(
+                query,
+                max_results=max_results,
+                include_raw_content=include_raw_content,
+                topic=topic,
+                timeout=timeout,
+                include_domains=include_domains or None,
+            )
+
+    result = await asyncio.get_running_loop().run_in_executor(None, search)
     if result is None:
         return []
     return result

@@ -5,6 +5,7 @@ import { ResearchFollowUp, type FollowUpMemory } from "./presentation/researchFo
 import { WorkspaceDialog } from "./presentation/workspaceDialog";
 import { WorkspaceDraft } from "./presentation/workspaceDraft";
 import { WorkspaceDrawer } from "./presentation/workspaceDrawer";
+import { WorkspaceNavigation } from "./presentation/workspaceNavigation";
 import { WorkspaceHome } from "./presentation/workspaceHome";
 import { WorkspaceReport } from "./presentation/workspaceReport";
 import { WorkspaceReportLink, reportAddress, requestedReportId } from "./presentation/workspaceReportLink";
@@ -17,6 +18,7 @@ import type { RunProjection, RunResultResponse } from "./runProjection";
 import { useLiveRun, type LiveRunOptions, type LiveRunState } from "./useLiveRun";
 import { useWorkspaceConnection } from "./useWorkspaceConnection";
 import { workspaceCopy } from "./workspaceCopy";
+import { saveWorkspaceDraft, saveWorkspaceRun, workspaceSession } from "./workspaceSession";
 import { workspaceStatus, type WorkspaceStatus } from "./workspaceStatus";
 
 type Context = "current" | "known";
@@ -30,7 +32,7 @@ type FollowUpSource = {
   memory: RefObject<FollowUpMemory | undefined>;
 };
 type LaunchDraft = Draft & { followUp?: FollowUpSource };
-type Submission = LaunchDraft & { startedAt: number };
+type Submission = LaunchDraft & { startedAt: number; runId?: string };
 type Delivered = { result: RunResultResponse; findings?: ResearchFindingsResponse; run?: RunProjection };
 type FocusReturn = { trigger: HTMLElement; scroll: number; drawer?: HTMLElement; drawerScroll?: number };
 type OpenPanel = {
@@ -70,6 +72,10 @@ function capturePosition(trigger: HTMLElement): FocusReturn {
   return { trigger, scroll: window.scrollY, drawer, drawerScroll: drawer?.scrollTop };
 }
 
+function nextQuestionIndex(questions: readonly ResearchQuestion[]) {
+  return Math.max(1, ...questions.map(({ question_id }) => Number(/^q(\d{1,6})$/.exec(question_id)?.[1]) || 0)) + 1;
+}
+
 function deliveredReport(state: LiveRunState): Delivered | undefined {
   if (state.status !== "result" || !state.result) return undefined;
   return { result: state.result, findings: state.findings, run: state.run };
@@ -85,11 +91,17 @@ export function ResearchWorkspace({ liveOptions }: { liveOptions?: LiveRunOption
   const healthy = connection.status === "connected";
   const [language, setLanguage] = useState<Language>("zh");
   const t = workspaceCopy[language];
-  const [questions, setQuestions] = useState(EMPTY_QUESTIONS);
-  const [profile, setProfile] = useState<LiveResearchProfile>(STRUCTURED_RESEARCH_PROFILE);
-  const [submitted, setSubmitted] = useState<Submission>();
+  const [session] = useState(workspaceSession);
+  const [initialReportId] = useState(requestedReportId);
+  const [questions, setQuestions] = useState(session.draft?.questions ?? EMPTY_QUESTIONS);
+  const [profile, setProfile] = useState<LiveResearchProfile>(session.draft?.profile ?? STRUCTURED_RESEARCH_PROFILE);
+  const [submitted, setSubmitted] = useState<Submission | undefined>(() =>
+    !initialReportId && session.accepted?.origin === initialOrigin ? session.accepted : undefined);
   const [endedAt, setEndedAt] = useState<number>();
-  const phase = submitted ? workspaceStatus(current.state, undefined, true) : "idle";
+  const restoreRunId = submitted?.runId;
+  const activeRunId = current.state.created?.run_id ?? current.state.run?.run_id ?? restoreRunId;
+  const phase = !submitted ? "idle" : restoreRunId && connection.status === "disconnected" && current.state.status === "idle"
+    ? "observeInterrupted" : workspaceStatus(current.state, restoreRunId, true);
   const hasCurrentTask = phase !== "idle";
   const currentReport = deliveredReport(current.state);
   const currentFinal = phase !== "idle" && TERMINAL_PHASES.includes(phase);
@@ -97,14 +109,13 @@ export function ResearchWorkspace({ liveOptions }: { liveOptions?: LiveRunOption
   const endpointLocked = [current.state.status, known.state.status].some((status) =>
     status === "creating" || status === "reconciliation_required" || status === "polling");
 
-  const [initialReportId] = useState(requestedReportId);
   const [panels, setPanels] = useState<readonly OpenPanel[]>(() => initialReportId
     ? [{ id: 0, view: "reportLink", context: "known", linkedId: initialReportId }] : []);
   const [knownId, setKnownId] = useState(initialReportId);
   const [dialog, setDialog] = useState<Dialog>();
   const [idDraft, setIdDraft] = useState("");
   const [endpointDraft, setEndpointDraft] = useState("");
-  const nextQuestion = useRef(2);
+  const nextQuestion = useRef(nextQuestionIndex(questions));
   const nextPanel = useRef(1);
   const workspaceRef = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -115,10 +126,26 @@ export function ResearchWorkspace({ liveOptions }: { liveOptions?: LiveRunOption
   const homeFollowUp = useRef<FollowUpMemory | undefined>(undefined);
   const knownFollowUp = useRef<FollowUpMemory | undefined>(undefined);
   const autoLookupStarted = useRef(false);
+  const restoreStarted = useRef(false);
   const { attachKnownRun } = known;
+  const { attachKnownRun: attachCurrentRun } = current;
   const linkedReport = panels.some(({ view }) => view === "reportLink");
   const urlReportId = [...panels].reverse().find(({ report, linkedId }) => report || linkedId);
   const reportId = urlReportId?.report?.result.run_id ?? urlReportId?.linkedId;
+
+  useLayoutEffect(() => { saveWorkspaceDraft({ questions, profile }); }, [questions, profile]);
+
+  useLayoutEffect(() => {
+    if (!activeRunId || !submitted) return;
+    saveWorkspaceRun({ origin: current.state.baseUrl, runId: activeRunId,
+      questions: submitted.questions, profile: submitted.profile, startedAt: submitted.startedAt });
+  }, [activeRunId, current.state.baseUrl, submitted]);
+
+  useEffect(() => {
+    if (!healthy || !restoreRunId || restoreStarted.current) return;
+    restoreStarted.current = true;
+    void attachCurrentRun(restoreRunId);
+  }, [attachCurrentRun, healthy, restoreRunId]);
 
   useEffect(() => {
     if (!healthy || !initialReportId || !linkedReport || autoLookupStarted.current) return;
@@ -226,6 +253,7 @@ export function ResearchWorkspace({ liveOptions }: { liveOptions?: LiveRunOption
   function launch(draft: LaunchDraft) {
     return performWrite(async () => {
       setEndedAt(undefined);
+      saveWorkspaceRun();
       setSubmitted({ ...draft, startedAt: Date.now() });
       await current.startNewRun(draft.questions[0].text,
         draft.profile === STRUCTURED_RESEARCH_PROFILE ? draft.questions : undefined,
@@ -238,8 +266,9 @@ export function ResearchWorkspace({ liveOptions }: { liveOptions?: LiveRunOption
     const rows = draft?.questions ?? (submitted?.followUp !== undefined ? questions : EMPTY_QUESTIONS);
     setQuestions(rows);
     setProfile(draft?.profile ?? (submitted?.followUp !== undefined ? profile : STRUCTURED_RESEARCH_PROFILE));
-    nextQuestion.current = Math.max(1, ...rows.map(({ question_id }) => Number(/^q(\d+)$/.exec(question_id)?.[1]) || 0)) + 1;
+    nextQuestion.current = nextQuestionIndex(rows);
     current.discardPendingIntent();
+    saveWorkspaceRun();
     setSubmitted(undefined);
     setPanels([]);
     returnAfterPaint.current = "question";
@@ -247,6 +276,7 @@ export function ResearchWorkspace({ liveOptions }: { liveOptions?: LiveRunOption
 
   function discard() {
     current.discardPendingIntent();
+    saveWorkspaceRun();
     setSubmitted(undefined);
     closePanel();
   }
@@ -269,7 +299,7 @@ export function ResearchWorkspace({ liveOptions }: { liveOptions?: LiveRunOption
     const observedPhase = context === "current" ? (phase === "idle" ? "ready" : phase)
       : view === "reportLink" && !observation.state.run && connection.status === "disconnected" ? "offline"
       : workspaceStatus(known.state, knownId);
-    const observedId = observation.state.run?.run_id ?? observation.state.created?.run_id ?? (context === "known" ? knownId : undefined);
+    const observedId = observation.state.run?.run_id ?? observation.state.created?.run_id ?? (context === "known" ? knownId : activeRunId);
     const latestReport = context === "current" ? currentReport : deliveredReport(known.state);
 
     if (view === "outline") return <WorkspaceReportOutline language={language} />;
@@ -379,17 +409,14 @@ export function ResearchWorkspace({ liveOptions }: { liveOptions?: LiveRunOption
   return <div className="dra-workspace dw-modular dw-paper" ref={workspaceRef}>
     <header className="dw-header">
       <div className="dw-chrome">
-        <a className="dw-brand" href="/" aria-label={`DRA ${t.brand}`} onClick={(event) => {
+        <WorkspaceNavigation active="research" language={language} onBrand={(event) => {
           if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           event.preventDefault();
           if (panels.length) {
             returnAfterPaint.current = panels[0].origin ?? "lookup";
             setPanels([]);
           } else window.scrollTo({ top: 0 });
-        }}>
-          <span aria-hidden="true" className="dw-mark" />
-          <span className="dw-wordmark">DRA</span><span className="dw-brand-label">{t.brand}</span>
-        </a>
+        }} />
         <nav aria-label={t.navigation}>
           {replaySelected && <span className="dw-demo-label">{t.demoData}</span>}
           <button className="dw-link" ref={lookupButton} type="button" onClick={(event) => openDialog("lookup", event.currentTarget)}>
@@ -402,13 +429,19 @@ export function ResearchWorkspace({ liveOptions }: { liveOptions?: LiveRunOption
       </div>
     </header>
     {phase !== "idle" && <WorkspaceTaskTrack language={language} phase={phase} title={submitted?.questions[0].text ?? ""}
-      run={current.state.run} acknowledged={Boolean(current.state.created || current.state.run)}
+      run={current.state.run} acknowledged={Boolean(activeRunId)}
       startedAt={submitted?.startedAt} endedAt={endedAt} baseUrl={current.state.baseUrl}
       action={trackAction && <button className="dw-track-action" type="button" onClick={(event) => {
           const trigger = event.currentTarget;
           if (phase === "delivered") openPanel("report", trigger, "current", currentReport);
           else if (phase === "failed") openPanel("failure", trigger);
-          else if (phase === "observeInterrupted" || phase === "readInterrupted") void current.resumeObservation();
+          else if (phase === "observeInterrupted" || phase === "readInterrupted") {
+            if (!healthy) connection.retry();
+            else if (restoreRunId && !restoreStarted.current) {
+              restoreStarted.current = true;
+              void attachCurrentRun(restoreRunId);
+            } else void current.resumeObservation();
+          }
           else if (phase === "ambiguous") openPanel("reconcile", trigger);
           else if (phase === "rejected") {
             const follow = submitted?.followUp;

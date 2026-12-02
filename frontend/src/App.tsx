@@ -18,6 +18,8 @@ import {
   RunLifecycle
 } from "./presentation/technicalScreens";
 import { buildScreenSummary, observationLabel } from "./presentation/observation";
+import { SupplementalResearchWorkspace } from "./fieldwork/SupplementalResearchWorkspace";
+import { requestedAssociation } from "./fieldwork/researchRoutes";
 import { ResearchWorkspace } from "./ResearchWorkspace";
 import type { LiveRunOptions } from "./useLiveRun";
 
@@ -28,6 +30,8 @@ export default function App({ liveOptions, showcaseState }: {
   showcaseState?: ShowcaseState;
 }) {
   const scenario = showcaseState ?? readShowcaseRoute();
+  const association = typeof window === "undefined" ? undefined : requestedAssociation("research");
+  if (!scenario && association) return <SupplementalResearchWorkspace key={association} id={association} />;
   return scenario
     ? <ShowcaseConsole key={scenario} scenario={scenario} />
     : <ResearchWorkspace liveOptions={liveOptions} />;

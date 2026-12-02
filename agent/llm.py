@@ -4,6 +4,7 @@ import logging
 import os
 from typing import Any, Sequence
 
+import httpx
 from langchain.chat_models import init_chat_model
 from langchain_core.callbacks.manager import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
 from langchain_core.callbacks import BaseCallbackHandler
@@ -24,7 +25,15 @@ from agent.provider_observability import (
     emit_provider_selected,
 )
 
-load_dotenv(find_dotenv())
+from agent.research_deployment import (
+    PUBLIC_RESEARCH_ENABLED,
+    validate_public_research_environment,
+)
+
+if PUBLIC_RESEARCH_ENABLED:
+    validate_public_research_environment(os.environ)
+else:
+    load_dotenv(find_dotenv())
 
 logger = logging.getLogger(__name__)
 
@@ -413,6 +422,9 @@ def _model_kwargs(
         "model": model_name,
         "callbacks": callbacks or [],
     }
+    if PUBLIC_RESEARCH_ENABLED:
+        kwargs["http_client"] = httpx.Client(trust_env=False)
+        kwargs["http_async_client"] = httpx.AsyncClient(trust_env=False)
 
     if _is_deepseek_model(model_name):
         thinking_mode = _configured_thinking_mode(model_name)

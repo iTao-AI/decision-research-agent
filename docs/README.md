@@ -17,6 +17,13 @@ external evaluation of the public contract surface.
 
 ## How-to And Operations
 
+- [Run Fieldwork locally](operations/fieldwork-local.md) — start the bundled
+  credential-free replay, compare source quotations and decisions across
+  versions, and connect a separate public Research service.
+- [After-sales walkthrough](operations/fieldwork-after-sales.md) — read the
+  synthetic work order and customer reply with an installed MKE CLI, recover
+  a task from the local test table, and confirm its feedback.
+
 - [Inspectable Research Findings](operations/research-evidence-delivery.md) —
   implemented opt-in native producer, frozen source binding, fenced delivery,
   JSON/Markdown readers and structured Live UI; runnable provider-free fixtures
@@ -138,16 +145,17 @@ external evaluation of the public contract surface.
 
 ## Release
 
-The current published stable release is `v0.1.9`. Its tagged Release, source
-archive, and immutable release-note and changelog identities are recorded by
-the public-neutral publication contract. The historical stable `v0.1.8`
-Release Notes remain immutable. This does not claim deployment,
-provider-backed execution, or business impact.
+GitHub lists the published stable version and source assets.
+[Latest stable release](https://github.com/iTao-AI/decision-research-agent/releases/latest)
+The v0.1.9 tagged Release, archive, release note and changelog identities
+are retained in its
+[historical publication record](superpowers/plans/2026-09-01-v0-1-9-bounded-release-implementation-plan.md).
 
-- [v0.1.9 Release Notes](releases/v0.1.9.md) — current published stable release
-  for Console showcase/provenance, Node 22/24 maintenance, bounded failure
-  diagnosis, bounded user-authored Live Backend question input, and GET-only
-  known-run reattachment.
+- [v0.2.0 Release Notes](releases/v0.2.0.md) — local Fieldwork, after-sales
+  review and task feedback, supplemental research, and source reproduction.
+- [v0.1.9 Release Notes](releases/v0.1.9.md) — historical stable Console
+  showcase and provenance, Node 22/24 maintenance, bounded Live Backend
+  question input, failure diagnosis, and GET-only known-run reattachment.
 - [v0.1.8 Release Notes](releases/v0.1.8.md) — historical stable tool-safety, SELECT-only
   database authority, bounded output/time, dependency closure, migration,
   rollback, verification, and explicit limits.

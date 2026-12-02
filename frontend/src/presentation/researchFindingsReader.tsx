@@ -69,13 +69,14 @@ const readerCopy = {
   }
 };
 
-export function ResearchFindingsReader({ language, documentLanguage, findings, followUp, variant, initialView = "report", evidence, onFollowQuestion }: {
+export function ResearchFindingsReader({ language, documentLanguage, findings, followUp, variant, initialView = "report", evidence, onFollowQuestion, initialFindingId }: {
   language: Language;
   documentLanguage?: Language;
   findings: ResearchFindingsResponse;
   followUp?: UnresolvedQuestionControls;
   variant?: "workspace";
   initialView?: WorkspaceReportView;
+  initialFindingId?: string;
   evidence?: readonly RunEvidenceProjection[];
   onFollowQuestion?: FollowQuestion;
 }) {
@@ -92,8 +93,8 @@ export function ResearchFindingsReader({ language, documentLanguage, findings, f
     const labels = readerCopy[documentLanguage ?? language];
     const reportLang = documentLanguage === "zh" ? "zh-CN" : documentLanguage;
     return <article className="research-findings-reader dw-findings-reader" aria-label={t.title}>
-      <WorkspaceQuestionReport key={`${reportKey}/${initialView}`} language={language} documentLanguage={documentLanguage} report={report} followUp={followUp}
-        initialView={initialView} evidence={evidence} onFollowQuestion={onFollowQuestion} />
+      <WorkspaceQuestionReport key={`${reportKey}/${initialView}/${initialFindingId ?? ""}`} language={language} documentLanguage={documentLanguage} report={report} followUp={followUp}
+        initialView={initialView} initialFindingId={initialFindingId} evidence={evidence} onFollowQuestion={onFollowQuestion} />
       {selection}
       <div className="dw-reading-context" lang={reportLang}>
         <details className="dw-details">
@@ -240,12 +241,13 @@ function citationPosition(trigger: HTMLElement) {
   return { trigger, positions };
 }
 
-function WorkspaceQuestionReport({ language, documentLanguage, report, followUp, initialView, evidence, onFollowQuestion }: {
+function WorkspaceQuestionReport({ language, documentLanguage, report, followUp, initialView, evidence, onFollowQuestion, initialFindingId }: {
   language: Language;
   documentLanguage?: Language;
   report: ResearchFindingsReport;
   followUp?: UnresolvedQuestionControls;
   initialView: WorkspaceReportView;
+  initialFindingId?: string;
   evidence?: readonly RunEvidenceProjection[];
   onFollowQuestion?: FollowQuestion;
 }) {
@@ -257,7 +259,6 @@ function WorkspaceQuestionReport({ language, documentLanguage, report, followUp,
   const questions = acceptedQuestions(report, id);
   const unanswered = questions.filter(({ disposition }) => disposition.status === "unresolved");
   const { selectedQuestion, registerRegion, navigate } = useQuestionNavigation();
-  const [selectedCitation, setSelectedCitation] = useState<number | undefined>(initialView === "sources" ? 1 : undefined);
   const firstCitationTrigger = useRef<HTMLButtonElement>(null);
   const unresolved = useRef<HTMLElement>(null);
   const citationReturn = useRef<ReturnType<typeof citationPosition>>(undefined);
@@ -268,6 +269,8 @@ function WorkspaceQuestionReport({ language, documentLanguage, report, followUp,
     firstCitationNumbers.set(finding.finding_id, references.length + 1);
     references.push(...finding.references);
   }
+  const initialCitation = initialFindingId ? firstCitationNumbers.get(initialFindingId) : undefined;
+  const [selectedCitation, setSelectedCitation] = useState<number | undefined>(initialView === "sources" ? initialCitation ?? 1 : undefined);
   const sourceCount = new Set(references.map(({ source_identity }) => source_identity)).size;
 
   function goToUnresolved() {
@@ -325,7 +328,7 @@ function WorkspaceQuestionReport({ language, documentLanguage, report, followUp,
           {question.findings.map((finding) => <WorkspaceFinding key={finding.finding_id} language={language}
             reportLang={reportLang} finding={finding}
             firstCitation={firstCitationNumbers.get(finding.finding_id)!} selectedCitation={selectedCitation}
-            firstCitationTrigger={firstCitationTrigger} evidence={evidence}
+            focusCitation={initialCitation ?? 1} firstCitationTrigger={firstCitationTrigger} evidence={evidence}
             onSelect={selectCitation} onReturn={() => setSelectedCitation(undefined)} />)}
           <details className="dw-details dw-full-question">
             <summary>{questions.length === 1 ? labels.question : `${labels.question} ${question.index + 1}`}</summary>
@@ -371,11 +374,12 @@ function describeSource(url: string) {
   return { title: filename ? `${parsed.hostname} / ${filename}` : parsed.hostname };
 }
 
-function WorkspaceFinding({ language, reportLang, finding, firstCitation, selectedCitation, firstCitationTrigger, evidence, onSelect, onReturn }: {
+function WorkspaceFinding({ language, reportLang, finding, firstCitation, selectedCitation, focusCitation, firstCitationTrigger, evidence, onSelect, onReturn }: {
   language: Language;
   reportLang?: "zh-CN" | "en";
   finding: BoundFinding;
   firstCitation: number;
+  focusCitation: number;
   selectedCitation?: number;
   firstCitationTrigger: Ref<HTMLButtonElement>;
   evidence?: readonly RunEvidenceProjection[];
@@ -394,7 +398,7 @@ function WorkspaceFinding({ language, reportLang, finding, firstCitation, select
         {finding.references.map((reference, index) => {
           const number = firstCitation + index;
           return <button key={number} className="dw-reference" type="button"
-            ref={number === 1 ? firstCitationTrigger : undefined}
+            ref={number === focusCitation ? firstCitationTrigger : undefined}
             aria-label={language === "zh" ? `查看来源 ${number}` : `View source ${number}`}
             aria-expanded={number === selectedCitation} aria-controls={number === selectedCitation ? `${id}-source-${number}` : undefined}
             onClick={(event) => onSelect(number, event.currentTarget)}>

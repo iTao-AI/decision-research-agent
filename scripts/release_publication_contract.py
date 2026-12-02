@@ -22,13 +22,6 @@ MUTABLE_ENTRYPOINTS = (
     "docs/superpowers/README.md",
 )
 PREPARATION_RECORD = {"state": "preparation"}
-PUBLISHED_ENTRYPOINT_MARKERS = {
-    "README.md": "Decision Research Agent v0.1.9 is the current published stable release.",
-    "README_CN.md": "Decision Research Agent v0.1.9 是当前已发布的 stable release。",
-    "docs/README.md": "The current published stable release is `v0.1.9`.",
-    "SECURITY.md": "Decision Research Agent v0.1.9 is the current published stable release.",
-    "docs/superpowers/README.md": "The current published stable release is `v0.1.9`.",
-}
 STALE_ENTRYPOINT_MARKERS = {
     "README.md": ("v0.1.9 release preparation",),
     "README_CN.md": ("v0.1.9 release preparation",),
@@ -381,12 +374,10 @@ def validate_published_state(root: Path, record: Mapping[str, Any]) -> dict[str,
         _fail("release_publication_terminal_record_invalid")
     if "No terminal publication facts exist in this preparation state." in plan:
         _fail("release_publication_terminal_record_invalid")
-    for relative_path, marker in PUBLISHED_ENTRYPOINT_MARKERS.items():
-        if marker not in texts[relative_path]:
-            _fail("release_publication_published_surface_invalid")
+    for relative_path, stale_markers in STALE_ENTRYPOINT_MARKERS.items():
         if any(
             stale_marker in texts[relative_path]
-            for stale_marker in STALE_ENTRYPOINT_MARKERS[relative_path]
+            for stale_marker in stale_markers
         ):
             _fail("release_publication_published_surface_stale")
 

@@ -33,3 +33,91 @@ The standalone decision-html skill works from a confirmed snapshot. Local
 operator registration verifies the identified snapshot fingerprint, then binds the HTML bytes and digest to that version. Serving uses a
 sandboxed document and the registered file contains inert markup. The
 snapshot and application record remain the source of the business decision.
+
+## Paired after-sales review and external preparation
+
+Fieldwork can analyze a correspondence and work order together. The two
+current material identities and exact MKE passages are stored before model
+generation. MKE provides evidence and does not own decisions. The analyst
+extracts sign-off and handling facts, including authorization scope and time.
+A local rule distinguishes batch confirmation, final sign-off, closure
+eligibility, and a matching recorded closure. The operator adopts or
+returns this proposal. Adoption preserves the cited versions and has no
+external effect.
+
+One separately authorized preparation task can be created in a fixed,
+opt-in test table. The decision lock fences intake and adoption until the
+submitted write has been attempted. The application commits the intent,
+target, exact payload and UUIDv4 before that attempt. A process restart,
+failed receipt, or unconfirmed search never starts a second create. The
+table's status and matched fields are operational feedback. Readback and
+operator confirmation for the current decision and material basis determine
+whether the paired sample state enters a subsequent analysis. The external
+provider cannot approve live reads, advance the project or close a work
+order. Older actions and confirmed exports remain retrievable.
+
+The outbound gate requires the current correspondence and blocks while newer
+admitted material is omitted. For the same work order, it also respects
+earlier adopted, still-active restrictions and a need to regain approval
+after previously confirmed customer use. A reissued copy carrying the
+original approval time cannot grant permission again. A new named decision
+can use a later supported approval time, or explicitly replace the earlier
+correspondence when its effective time cannot be established.
+
+The live analyst receives the paired business prose without fixture-control
+lines. Positive conclusions depend on direct, bounded document assertions
+for the relevant sign-off, scope, completion, and actual closure event.
+Exact MKE binding establishes where a statement came from. The application
+recognizes a limited set of document forms and routes detected gaps and
+contradictions to the named role. An order heading establishes context;
+verification requires a separate result for the matching scope. The first
+outbound write additionally requires the current prose to support the
+signer's scope and sample pair. Replay labels do not provide this authority.
+
+Immediately before saving a first write intent, DRA rechecks the target
+schema, expected status options and known synthetic row. An existing
+intent remains available for readback without this first-write recheck.
+The remote service can change the table between that check and creation.
+
+A scoped restoration in a current correspondence binds a dated issuance
+and an explicit signing duty to the order, session and indexed sample pair.
+An identified replacement changes only its demonstrated scope. Detected
+conflicts and gaps remain pending and show the responsible role when the
+correspondence establishes it. The review stores verbatim quotes linked to
+the same-run Evidence. Historical reviews keep their original versions.
+A supported clause that suspends the current permission or moves the named
+session makes the prior arrangement pending review. The replacement time
+requires its own permission to show the samples.
+
+The walkthrough service may project a read-only local preview from the
+current adopted basis with no configured external provider. It carries
+the scope and expected sample codes. External preview and authorization
+still require the opted-in target and existing preflight and write rules.
+
+## Supplemental public research
+
+For an eligible confirmed action, Fieldwork can submit an operator-edited
+public question set to an explicitly enabled local DRA research deployment.
+Fieldwork owns the business association, frozen confirmation and material
+basis, exact outbound request, and operator judgment. The native research
+store owns execution, findings, reports and citations. The association
+binds the same create key to the same store before dispatch. Reading an
+association leaves native submission to the explicit submit or retry action.
+The store identity includes the database marker and its local file identity.
+Reconcile outstanding requests before restoring a database from backup.
+
+The dedicated deployment uses the native run contract with a restricted
+public-tool graph and explicit provider configuration. Fieldwork sends the
+reviewed questions and report language. The native run can derive public
+search terms. Its operations have no access to Fieldwork storage, the MKE
+library, Bitable, the knowledge-base connector or the database tool. The
+ordinary Research deployment retains its existing capabilities.
+
+An operator judgment records the cited native artifact and current business
+revision. A later revision can make the judgment historical while leaving its
+original basis readable. Applying a judgment to a formal project decision
+requires the established Fieldwork review path. Saving a research judgment
+has no external write authority and cannot confirm progress or advance the
+project. An operator may also record a question and responsible role on the
+current action while research is absent or unavailable. That local follow-up
+uses the same revision fence and can coexist with an evidence-backed judgment.

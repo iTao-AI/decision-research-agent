@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from hashlib import sha256
-import json
 from pathlib import Path
 import re
 
@@ -39,31 +38,12 @@ def _sections(text: str) -> dict[str, str]:
     }
 
 
-def test_v0_1_9_current_release_identity_is_consistent() -> None:
-    package = json.loads(
-        (PROJECT_ROOT / "frontend/package.json").read_text(encoding="utf-8")
-    )
-    lock = json.loads(
-        (PROJECT_ROOT / "frontend/package-lock.json").read_text(encoding="utf-8")
-    )
-
-    assert (PROJECT_ROOT / "VERSION").read_text(encoding="utf-8").strip() == "0.1.9"
-    assert package["version"] == "0.1.9"
-    assert lock["version"] == "0.1.9"
-    assert lock["packages"][""]["version"] == "0.1.9"
-    assert RELEASE.exists()
-
-
-def test_v0_1_9_moves_the_complete_current_main_inventory() -> None:
+def test_v0_1_9_changelog_retains_the_recorded_inventory() -> None:
     changelog = _read(PROJECT_ROOT / "CHANGELOG.md")
-    unreleased = changelog.split("## [Unreleased]", 1)[1].split(
-        "## [0.1.9] - 2026-09-01", 1
-    )[0]
     release = changelog.split("## [0.1.9] - 2026-09-01", 1)[1].split(
         "## [0.1.8] - 2026-07-30", 1
     )[0]
 
-    assert not unreleased.strip()
     assert tuple(re.findall(r"^### (.+)$", release, re.MULTILINE)) == (
         "Frontend lock/security maintenance",
         "Native showcase/provenance",
@@ -185,7 +165,7 @@ def test_v0_1_9_plan_is_public_neutral_and_discoverable() -> None:
     assert "Career" not in plan
     assert "threadId" not in plan
     assert "codex/memories" not in plan
-    assert "## Current v0.1.9 Release Records" in superpowers_index
+    assert "## v0.1.9 Publication Record" in superpowers_index
     assert "## Historical v0.1.8 Release Records" in superpowers_index
     assert "## Current v0.1.8 Release Records" not in superpowers_index
     assert "2026-09-01-v0-1-9-bounded-release-implementation-plan.md" in superpowers_index

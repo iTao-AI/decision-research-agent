@@ -1,12 +1,90 @@
 # Run Fieldwork locally
 
-The Fieldwork workbench is a local single-operator workflow for the simulated
-Northstar Equipment customer case. It starts at site investigation. The existing
+Fieldwork runs as a local single-operator workbench. The [opportunity diagnosis guide](#start-an-opportunity-diagnosis) starts with your own records. The Northstar Equipment replay at `/fieldwork` ships a separate simulated site investigation. The existing
 research console remains at `/`. Run the normal DRA backend separately if
 you want to submit a new general research task from that console. Configure
 its `DECISION_RESEARCH_AGENT_CORS_ALLOWED_ORIGIN=http://127.0.0.1:7195`
 when opening the console from Fieldwork's default address. Use the actual
 Fieldwork origin if you change the host or port.
+
+## Start an opportunity diagnosis
+
+From a checkout with the locked Python dependencies and a built frontend:
+
+```sh
+npm --prefix frontend run build
+PYTHON_DOTENV_DISABLED=1 python -m fieldwork.web \
+  --root output/fieldwork-diagnosis --port 7226
+```
+
+Open [现场诊断](http://127.0.0.1:7226/fieldwork/diagnosis). Create a project,
+paste or upload UTF-8 text or Markdown, and import a small UTF-8 CSV.
+Use unique headers and up to 200 records and 32 columns. CSV references count
+logical records with the header at position 1. Column summaries report the
+total and nonempty sample sizes, skipped empty rows, and the underlying cells.
+Numeric operations accept plain decimal numbers. Keep the measurement unit and
+time window in the header or accompanying notes. Text and CSV inputs are
+limited to 96 KiB each. To include a text-layer PDF, add `--mke /path/to/mke`
+and confirm local processing on import. Split PDFs into at most eight pages
+and stay within 8 MiB per file.
+
+Use a separate `--root` and port from any existing workbench.
+Keep the same root to reopen projects, prior proposals and drafts after a
+restart. Without a model you can still import, read, save and copy your
+draft.
+
+### Configure private diagnosis
+
+Start the Fieldwork service with
+`--diagnosis-model-env /path/to/operator-managed.env` only when you have an
+approved single model route for your materials. Set these fields in the
+operator-managed file.
+
+- `FIELDWORK_DIAGNOSIS_PROVIDER` accepts `openai-compatible` or `deepseek`.
+- `FIELDWORK_DIAGNOSIS_BASE_URL` is that route's HTTPS API base, or an HTTP loopback
+  API base. Include the provider's path prefix when required.
+- `FIELDWORK_DIAGNOSIS_MODEL` is the exact model identifier.
+- `FIELDWORK_DIAGNOSIS_API_KEY` holds that destination's credential when required.
+
+The workspace displays the configured destination. Grant model processing
+to each version you intend it to use. For follow-up diagnosis, grant your
+current saved working draft separately if desired. Review the question before
+starting. The model can read approved source passages or rows and recompute
+whole-column summaries. Open the cited sources to check decisive statements
+and sample sizes. The run also lists reads and remaining omissions.
+
+Keep your working draft open beside the proposal. Add only the parts you
+want, make your own edits and save. Copy retrieves the visible draft locally.
+A retained draft whose evidence is later withdrawn stays readable. Withdraw
+the relevant version's processing grant to stop further use. During an
+active run withdrawal blocks subsequent calls and result commit. Check your
+provider for data already sent. A new draft revision requires a new grant
+for model use.
+
+For a follow-up, add a new record or replace a material with a new version.
+Replacements retain the older source for local review and preserve its
+separate grant. Ask the model to explain the conflict and identify what
+changes. Compare its proposals and preserve your own wording on save.
+A page refresh or service restart preserves submitted intent. An interrupted
+diagnosis needs a new explicit start.
+
+### Bring public research back to the draft
+
+Use the isolated Research service command under
+[Supplemental public research](#start-supplemental-public-research-from-an-action).
+Use a separate database and port, and add its loopback origin with
+`--research-api` when starting Fieldwork. The research service must have its
+own approved public model and search routes. Before sending, review the
+actual question, its displayed destination and the draft revision it supports.
+Use public methods and remove confidential details. A filtered request is a
+second check for known local text and names. The operator is responsible for
+catching paraphrased or otherwise sensitive details.
+
+Return to the workbench to open the native findings and source citations.
+Record their applicability to the problem and merge only what you intend to
+retain. Your working draft remains available while research is unconfigured
+or unavailable. A lost acknowledgement offers an explicit retry to the same
+research store. Reopening the workbench makes no new submission.
 
 ## Start the credential-free replay
 

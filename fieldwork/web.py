@@ -1,6 +1,8 @@
 """Opt-in, single-operator loopback browser entry point for Fieldwork."""
 
 import argparse
+import asyncio
+from contextlib import asynccontextmanager
 from html import escape
 import json
 import os
@@ -19,6 +21,7 @@ from fieldwork.replay import FrozenEvidence
 from fieldwork.service import FieldworkError, FieldworkService
 
 _BASE = "/api/fieldwork/projects/northstar"
+_DIAGNOSIS = "/api/fieldwork/diagnosis"
 _MAX_PDF = 8 * 1024 * 1024
 _MAX_JSON = 16 * 1024
 _MAX_RESEARCH_JSON = 128 * 1024  # Five 4096-code-point questions, including JSON escaping.
@@ -110,7 +113,10 @@ def _markdown(snapshot: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def create_app(root: Path, *, mode="replay", mke=None, model=None, dist=None, service=None, bitable=None, research_api=None):
+def create_app(
+    root: Path, *, mode="replay", mke=None, model=None, dist=None, service=None,
+    bitable=None, research_api=None, diagnosis_runner=None,
+):
     if service is None:
         if mode == "replay":
             frozen = FrozenEvidence.load()
@@ -126,11 +132,31 @@ def create_app(root: Path, *, mode="replay", mke=None, model=None, dist=None, se
             raise ValueError("Fieldwork live requires a configured model")
         service = FieldworkService(Path(root), factory, model or ReplayAnalysis(), mode)
 
+    from fieldwork.diagnosis import DiagnosisWorkspace
+    from fieldwork.diagnosis_research import DiagnosisResearch
     from fieldwork.research import SupplementalResearch
     from fieldwork.walkthrough import Walkthrough
     research = SupplementalResearch(service, research_api)
     walkthrough = Walkthrough(service, bitable)
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    diagnosis = DiagnosisWorkspace(Path(root) / "diagnosis", runner=diagnosis_runner, mke=mke)
+    public_research = DiagnosisResearch(diagnosis.directory, api=research_api)
+    jobs: dict[str, asyncio.Task] = {}
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        with diagnosis.own_worker():
+            try:
+                yield
+            finally:
+                for job in tuple(jobs.values()):
+                    job.cancel()
+                if jobs:
+                    await asyncio.gather(*tuple(jobs.values()), return_exceptions=True)
+                close = getattr(diagnosis_runner, "aclose", None)
+                if close is not None:
+                    await close()
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 
     @app.middleware("http")
     async def local_only(request, call_next):
@@ -145,7 +171,7 @@ def create_app(root: Path, *, mode="replay", mke=None, model=None, dist=None, se
             return _fail("origin_denied", "请在本机工作台提交。", 403)
         result = await call_next(request)
         result.headers["X-Content-Type-Options"] = "nosniff"
-        if request.url.path.startswith(_BASE):
+        if request.url.path.startswith((_BASE, _DIAGNOSIS)):
             result.headers["Cache-Control"] = "no-store"
         return result
 
@@ -278,6 +304,8 @@ def create_app(root: Path, *, mode="replay", mke=None, model=None, dist=None, se
             headers["Content-Disposition"] = f'attachment; filename="fieldwork-v{version}.{format}"'
         return Response(body, media_type=media, headers=headers)
 
+    _mount_diagnosis(app, diagnosis, public_research, jobs)
+
     if dist is not None:
         dist = Path(dist).resolve()
         if not (dist / "index.html").is_file():
@@ -285,12 +313,149 @@ def create_app(root: Path, *, mode="replay", mke=None, model=None, dist=None, se
 
         @app.get("/fieldwork", include_in_schema=False)
         @app.get("/fieldwork/", include_in_schema=False)
+        @app.get("/fieldwork/diagnosis", include_in_schema=False)
+        @app.get("/fieldwork/diagnosis/", include_in_schema=False)
         def workbench():
             return FileResponse(dist / "index.html")
 
         app.mount("/", StaticFiles(directory=dist, html=True))
 
     return app
+
+
+def _mount_diagnosis(app, diagnosis, research, jobs):
+    from fieldwork.diagnosis import MAX_DRAFT
+    from fieldwork.diagnosis_evidence import MAX_TEXT_BYTES
+
+    projects = _DIAGNOSIS + "/projects"
+    base = projects + "/{project_id}"
+
+    def with_research_destination(view):
+        return {**view, "research_destination": research.destination}
+
+    def cancel_jobs(identities):
+        for identity in identities:
+            if (job := jobs.get(identity)) is not None:
+                job.cancel()
+
+    @app.get(projects)
+    def list_projects():
+        return with_research_destination({"projects": diagnosis.list_projects(), "destination": diagnosis.destination})
+
+    @app.post(projects, status_code=201)
+    async def create_project(request: Request):
+        data = await _json(request, {"title"})
+        return with_research_destination(diagnosis.create(data.get("title")))
+
+    @app.get(base)
+    def get_project(project_id: str):
+        return with_research_destination(diagnosis.view(_identifier(project_id)))
+
+    @app.post(base + "/materials", status_code=201)
+    async def import_material(project_id: str, request: Request):
+        data = await _json(request, {"title", "kind", "content", "replaces"}, limit=MAX_TEXT_BYTES * 6 + 4096)
+        replaces = data.get("replaces")
+        return await run_in_threadpool(diagnosis.intake, _identifier(project_id), data.get("title"), data.get("kind"),
+                                       data.get("content"), _identifier(replaces) if replaces is not None else None)
+
+    @app.post(base + "/pdf", status_code=201)
+    async def import_pdf(project_id: str, request: Request, title: str, authorized: bool = False, replaces: str | None = None):
+        if not _has_media(request, "application/pdf"):
+            raise FieldworkError("unsupported_media", "请选择文本层 PDF。", 415)
+        content = await _bounded_body(request, _MAX_PDF)
+        return await run_in_threadpool(diagnosis.intake_pdf, _identifier(project_id), title, content,
+                                       _identifier(replaces) if replaces is not None else None, authorized)
+
+    @app.put(base + "/materials/{identity}/grant")
+    async def material_grant(project_id: str, identity: str, request: Request):
+        data = await _json(request, {"destination", "allowed"})
+        view, cancelled = diagnosis.material_grant(_identifier(project_id), _identifier(identity),
+                                                  data.get("destination"), data.get("allowed"))
+        cancel_jobs(cancelled)
+        return view
+
+    @app.get(base + "/materials/{identity}/source")
+    def get_source(project_id: str, identity: str, anchor: str):
+        return diagnosis.source(_identifier(project_id), _identifier(identity), _identifier(anchor))
+
+    @app.get(base + "/drafts")
+    def draft_history(project_id: str):
+        return diagnosis.draft_history(_identifier(project_id))
+
+    @app.get(base + "/drafts/{revision}")
+    def draft_revision(project_id: str, revision: str):
+        return diagnosis.draft_revision(_identifier(project_id), _identifier(revision))
+
+    @app.put(base + "/draft")
+    async def save_draft(project_id: str, request: Request):
+        data = await _json(request, {"revision", "text", "source_material_ids", "proposal_ids"}, limit=MAX_DRAFT * 6 + 16_384)
+        return diagnosis.save_draft(_identifier(project_id), _identifier(data.get("revision")),
+                                    data.get("text"), data.get("source_material_ids"), data.get("proposal_ids"))
+
+    @app.put(base + "/draft/grant")
+    async def draft_grant(project_id: str, request: Request):
+        data = await _json(request, {"revision", "destination", "allowed"})
+        view, cancelled = diagnosis.draft_grant(_identifier(project_id), _identifier(data.get("revision")),
+                                               data.get("destination"), data.get("allowed"))
+        cancel_jobs(cancelled)
+        return view
+
+    async def execute(project, identity):
+        try:
+            await asyncio.wait_for(diagnosis.execute(project, identity), timeout=300)
+        except TimeoutError:
+            diagnosis.fail(project, identity, "diagnosis_timeout")
+        except asyncio.CancelledError:
+            diagnosis.fail(project, identity, "service_interrupted", status="interrupted")
+            raise
+
+    @app.post(base + "/runs", status_code=202)
+    async def start(project_id: str, request: Request):
+        data = await _json(request, {"key", "question", "destination"}, limit=32 * 1024)
+        project_id = _identifier(project_id)
+        intent = diagnosis.start(project_id, _identifier(data.get("key")), data.get("question"), data.get("destination"))
+        if intent.created:
+            job = asyncio.create_task(execute(project_id, intent.id))
+            jobs[intent.id] = job
+            job.add_done_callback(lambda _job: jobs.pop(intent.id, None))
+        return intent.response
+
+    @app.post(base + "/runs/{identity}/cancel")
+    async def cancel(project_id: str, identity: str):
+        run = diagnosis.cancel(_identifier(project_id), _identifier(identity))
+        if run["status"] == "cancelled":
+            cancel_jobs((run["id"],))
+        return run
+
+    @app.get(base + "/research")
+    def research_history(project_id: str):
+        project_id = _identifier(project_id)
+        diagnosis.view(project_id)
+        return research.index(project_id)
+
+    @app.get(base + "/research/{identity}")
+    def research_detail(project_id: str, identity: str):
+        return research.detail(_identifier(project_id), _identifier(identity))
+
+    @app.post(base + "/research", status_code=202)
+    async def research_submit(project_id: str, request: Request):
+        data = await _json(request, {"key", "revision", "question", "destination", "confirmed"}, limit=32 * 1024)
+        if data.get("confirmed") is not True:
+            raise FieldworkError("research_confirmation_required", "请核对并确认实际外发问题与目的地。", 422)
+        project, revision = _identifier(project_id), _identifier(data.get("revision"))
+        question = data.get("question")
+        await run_in_threadpool(diagnosis.validate_research_basis, project, revision, question)
+        return await run_in_threadpool(research.submit, project, _identifier(data.get("key")), revision,
+                                       question, data.get("destination"))
+
+    @app.post(base + "/research/{identity}/retry")
+    def research_retry(project_id: str, identity: str):
+        project, identity = _identifier(project_id), _identifier(identity)
+        current = research.detail(project, identity)
+        if current["status"] != "uncertain":
+            return current
+        diagnosis.validate_research_basis(project, current["revision"], current["question"])
+        return research.retry(project, identity)
 
 
 def _deepseek_key(settings):
@@ -319,6 +484,8 @@ def main():
     parser.add_argument("--dist", type=Path, default=Path("frontend/dist"))
     parser.add_argument("--port", type=int, default=7195)
     parser.add_argument("--research-api", help="Loopback HTTP origin of an isolated public Research API")
+    parser.add_argument("--diagnosis-model-env", type=Path,
+                        help="Explicit operator-only fieldwork diagnosis destination configuration")
     parser.add_argument("--max-model-calls", type=int, default=1)
     parser.add_argument("--env-file", type=Path, help="Operator-managed provider configuration for live mode")
     connector = parser.add_mutually_exclusive_group()
@@ -368,9 +535,20 @@ def main():
             model = DeepSeekAnalysis(_deepseek_key(settings), max_calls=args.max_model_calls)
         except ValueError:
             parser.exit(1, "Fieldwork live needs an official DeepSeek configuration and a valid request limit.\n")
+    diagnosis_runner = None
+    if args.diagnosis_model_env is not None:
+        from fieldwork.diagnosis_runtime import DiagnosisFailure, diagnosis_runner_from_environment
+        try:
+            settings = dotenv_values(args.diagnosis_model_env, interpolate=False)
+            diagnosis_runner = diagnosis_runner_from_environment(settings)
+            if diagnosis_runner is None:
+                raise ValueError
+        except (OSError, ValueError, DiagnosisFailure):
+            parser.exit(1, "Invalid Fieldwork diagnosis model destination configuration.\n")
     app = create_app(args.root, mode=args.mode, mke=args.mke, model=model, dist=args.dist,
-                     bitable=bitable, research_api=args.research_api)
-    uvicorn.run(app, host="127.0.0.1", port=args.port, proxy_headers=False)
+                     bitable=bitable, research_api=args.research_api, diagnosis_runner=diagnosis_runner)
+    # PDF intake carries the private display title in its local request URL.
+    uvicorn.run(app, host="127.0.0.1", port=args.port, proxy_headers=False, access_log=False)
 
 
 if __name__ == "__main__":

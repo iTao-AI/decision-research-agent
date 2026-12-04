@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 
 import App from "./App";
 import Fieldwork from "./fieldwork/Fieldwork";
+import { DiagnosisWorkspace } from "./fieldwork/DiagnosisWorkspace";
 import "./styles.css";
 import "./workspace.css";
 import "./workspaceHome.css";
@@ -16,11 +17,13 @@ if (!root) {
   throw new Error("Root element #root was not found.");
 }
 
+const isDiagnosis = /^\/fieldwork\/diagnosis\/?$/.test(window.location.pathname);
 const isFieldwork = /^\/fieldwork\/?$/.test(window.location.pathname);
+if (isDiagnosis) document.title = "DRA Fieldwork · 业务诊断与机会评估";
 if (isFieldwork) document.title = "DRA Fieldwork · 现场服务助手";
 
 createRoot(root).render(
   <StrictMode>
-    {isFieldwork ? <Fieldwork /> : <App />}
+    {isDiagnosis ? <DiagnosisWorkspace /> : isFieldwork ? <Fieldwork /> : <App />}
   </StrictMode>
 );

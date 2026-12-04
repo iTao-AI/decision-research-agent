@@ -14,10 +14,15 @@ import httpx
 import pytest
 from pydantic import BaseModel, Field
 
+from agent.model_routing import resolve_model_route
 from agent.deepseek_chat_model import (
     DeepSeekReasoningProtocolError,
     DeepSeekThinkingChatModel,
 )
+
+
+def _third_party_route(model_name):
+    return resolve_model_route(model_name, {"DEEPSEEK_API_BASE": "https://example.com/v1"})
 
 
 class FakeChatModel(BaseChatModel):
@@ -69,6 +74,7 @@ def _reload_llm(monkeypatch, env: dict[str, str]):
     for key in [
         "OPENAI_API_KEY",
         "OPENAI_BASE_URL",
+        "OPENAI_API_BASE",
         "DEEPSEEK_API_KEY",
         "DEEPSEEK_API_BASE",
         "LLM_MODEL",
@@ -202,14 +208,20 @@ def test_old_primary_configuration_on_official_deepseek_uses_flash(monkeypatch, 
     assert openai_calls == []
 
 
-@pytest.mark.parametrize("model_name", ["deepseek-typo", "gpt-4.1-mini"])
-def test_invalid_model_on_explicit_official_deepseek_route_fails_closed(monkeypatch, model_name):
+@pytest.mark.parametrize(("model_name", "base_setting"), [
+    ("deepseek-typo", "OPENAI_BASE_URL"),
+    ("gpt-4.1-mini", "OPENAI_BASE_URL"),
+    ("gpt-4.1-mini", "OPENAI_API_BASE"),
+])
+def test_invalid_model_on_explicit_official_deepseek_route_fails_closed(
+    monkeypatch, model_name, base_setting,
+):
     with pytest.raises(ValueError, match="official_deepseek_requires_flash"):
         _reload_llm(
             monkeypatch,
             {
                 "OPENAI_API_KEY": "test-key",
-                "OPENAI_BASE_URL": "https://api.deepseek.com/v1",
+                base_setting: "https://api.deepseek.com/v1",
                 "LLM_MODEL": model_name,
             },
         )
@@ -341,7 +353,7 @@ def test_deepseek_initialization_failure_does_not_fall_back_to_openai(
         ),
         pytest.raises(ImportError, match="integration unavailable"),
     ):
-        llm._create_leaf_model("deepseek-v4-pro", "primary", [])
+        llm._create_leaf_model(_third_party_route("deepseek-v4-pro"), "primary", [])
 
     assert len(openai_calls) == 1
 
@@ -412,7 +424,7 @@ def test_invalid_thinking_mode_fails_before_leaf_construction(
     monkeypatch.setenv("LLM_THINKING_MODE", configured)
 
     with pytest.raises(ValueError, match="deepseek_thinking_mode_invalid"):
-        llm._create_leaf_model("deepseek-v4-pro", "primary", [])
+        llm._create_leaf_model(_third_party_route("deepseek-v4-pro"), "primary", [])
 
     assert deepseek_calls == []
 
@@ -533,7 +545,7 @@ def test_fixed_mode_alias_conflict_fails_before_leaf_construction(
         ValueError,
         match="deepseek_thinking_mode_invalid",
     ):
-        llm._create_leaf_model(model_name, "primary", [])
+        llm._create_leaf_model(_third_party_route(model_name), "primary", [])
 
     assert calls == []
 

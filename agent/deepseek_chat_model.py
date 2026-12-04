@@ -9,10 +9,8 @@ from langchain_core.messages import AIMessage
 from langchain_deepseek import ChatDeepSeek
 from pydantic import model_validator
 
+from agent.model_routing import DEEPSEEK_FLASH_MODEL as DEEPSEEK_FLASH_MODEL
 from agent.provider_observability import emit_protocol_validation
-
-
-DEEPSEEK_FLASH_MODEL = "deepseek-flash"
 
 _ALIGNMENT_INVALID = "deepseek_reasoning_message_alignment_invalid"
 _REASONING_MISSING = "deepseek_reasoning_content_missing"

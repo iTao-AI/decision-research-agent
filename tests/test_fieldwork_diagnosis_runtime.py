@@ -348,9 +348,18 @@ async def test_configured_transport_checks_access_before_each_outbound_send(monk
         await runner.aclose()
 
 
-@pytest.mark.parametrize("provider", ["openai-compatible", "deepseek"])
+@pytest.mark.parametrize(
+    ("provider", "base", "model", "output_limit"),
+    [
+        ("openai-compatible", "https://model.example.invalid/v1", "test-model", 8192),
+        ("deepseek", "https://model.example.invalid/v1", "test-model", 8192),
+        ("openai-compatible", "https://api.deepseek.com", "deepseek-flash", 16_384),
+    ],
+)
 @pytest.mark.asyncio
-async def test_configured_model_uses_only_the_bound_completion_route_and_auth(monkeypatch, provider):
+async def test_configured_model_uses_only_the_bound_completion_route_and_auth(
+    monkeypatch, provider, base, model, output_limit,
+):
     import fieldwork.diagnosis_runtime as runtime
 
     requests = []
@@ -358,13 +367,14 @@ async def test_configured_model_uses_only_the_bound_completion_route_and_auth(mo
     async def receive(request):
         requests.append(request)
         body = json.loads(request.content)
-        assert body["model"] == "test-model"
+        assert body["model"] == model
+        assert body.get("max_tokens", body.get("max_completion_tokens")) == output_limit
         if len(requests) == 1:
             assert body["messages"][-1]["role"] == "user"
             model_output = call("read_source", {"material_id": "memo-v1", "anchor": "p-1"}, "read")
         else:
             assert "Pickup waits for a batch." in body["messages"][-1]["content"]
-            if provider == "deepseek":
+            if provider == "deepseek" or model == "deepseek-flash":
                 assert body["messages"][-2]["reasoning_content"] == "Read the matching record."
             model_output = proposal([{"material_id": "memo-v1", "anchor": "p-1"}]).tool_calls[0]
 
@@ -372,7 +382,7 @@ async def test_configured_model_uses_only_the_bound_completion_route_and_auth(mo
             "id": "mock-test-completion",
             "object": "chat.completion",
             "created": 1,
-            "model": "test-model",
+            "model": model,
             "choices": [{
                 "index": 0,
                 "finish_reason": "tool_calls",
@@ -404,8 +414,8 @@ async def test_configured_model_uses_only_the_bound_completion_route_and_auth(mo
     monkeypatch.setenv("OPENAI_PROJECT_ID", "unrelated")
     runner = runtime.diagnosis_runner_from_environment({
         "FIELDWORK_DIAGNOSIS_PROVIDER": provider,
-        "FIELDWORK_DIAGNOSIS_BASE_URL": "https://model.example.invalid/v1",
-        "FIELDWORK_DIAGNOSIS_MODEL": "test-model",
+        "FIELDWORK_DIAGNOSIS_BASE_URL": base,
+        "FIELDWORK_DIAGNOSIS_MODEL": model,
         "FIELDWORK_DIAGNOSIS_API_KEY": "configured-test-only",
     })
     try:
@@ -422,7 +432,7 @@ async def test_configured_model_uses_only_the_bound_completion_route_and_auth(mo
     }
     assert len(requests) == 2
     for request in requests:
-        assert str(request.url) == "https://model.example.invalid/v1/chat/completions"
+        assert str(request.url) == f"{base}/chat/completions"
         assert request.headers["authorization"] == "Bearer configured-test-only"
         assert "x-unapproved" not in request.headers
         assert "openai-organization" not in request.headers
@@ -554,13 +564,14 @@ async def test_revocation_after_request_hook_blocks_body_transmission(monkeypatc
 
 @pytest.mark.parametrize("model", ["deepseek-v4-pro", "deepseek-v4-flash", "another-model"])
 @pytest.mark.parametrize("provider", ["deepseek", "openai-compatible"])
-def test_official_deepseek_diagnosis_requires_current_flash(model, provider):
+@pytest.mark.parametrize("host", ["api.deepseek.com", "api.deepseek.com."])
+def test_official_deepseek_diagnosis_requires_current_flash(model, provider, host):
     from fieldwork.diagnosis_runtime import DiagnosisFailure, diagnosis_runner_from_environment
 
     with pytest.raises(DiagnosisFailure, match="diagnosis_deepseek_flash_required"):
         diagnosis_runner_from_environment({
             "FIELDWORK_DIAGNOSIS_PROVIDER": provider,
-            "FIELDWORK_DIAGNOSIS_BASE_URL": "https://api.deepseek.com",
+            "FIELDWORK_DIAGNOSIS_BASE_URL": f"https://{host}",
             "FIELDWORK_DIAGNOSIS_MODEL": model,
             "FIELDWORK_DIAGNOSIS_API_KEY": "locked-offline-fixture",
         })

@@ -462,7 +462,8 @@ def diagnosis_runner_from_environment(
     except (ValueError, httpx.InvalidURL):
         raise DiagnosisFailure("diagnosis_configuration_invalid") from None
 
-    if urlsplit(base).hostname == "api.deepseek.com":
+    official_deepseek = (urlsplit(base).hostname or "").rstrip(".") == "api.deepseek.com"
+    if official_deepseek:
         if name != DEEPSEEK_FLASH_MODEL:
             raise DiagnosisFailure("diagnosis_deepseek_flash_required")
         # Choose the DeepSeek adapter even when an OpenAI-compatible endpoint
@@ -501,7 +502,11 @@ def diagnosis_runner_from_environment(
         model_type = DeepSeekThinkingChatModel
         # ChatDeepSeek uses a SecretStr and otherwise eagerly creates a sync SDK
         # client. Diagnosis uses only the explicit async transport.
-        provider_options = {"api_key": key or "local-fieldwork", "max_tokens": 8192, "client": object()}
+        provider_options = {
+            "api_key": key or "local-fieldwork",
+            "max_tokens": 16_384 if official_deepseek else 8192,
+            "client": object(),
+        }
     else:
         model_type = ChatOpenAI
         provider_options = {"api_key": api_key, "max_completion_tokens": 8192, "http_socket_options": ()}

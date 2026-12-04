@@ -45,7 +45,8 @@ operator-managed file.
   API base. Include the provider's path prefix when required.
 - `FIELDWORK_DIAGNOSIS_MODEL` is the exact model identifier. For the official
   DeepSeek route use `deepseek-flash` at `https://api.deepseek.com`. Fieldwork
-  uses the DeepSeek thinking adapter and a single destination.
+  uses the DeepSeek thinking adapter and a single destination. Each official
+  DeepSeek reply has a 16,384-token output limit, including reasoning tokens.
 - `FIELDWORK_DIAGNOSIS_API_KEY` holds that destination's credential when required.
 
 The workspace displays the configured destination. Grant model processing
@@ -160,10 +161,12 @@ the draft's outbound preview.
 Run the Research API as an explicit public-only deployment with a new,
 dedicated SQLite path. Provide the selected model endpoint and credential,
 the Tavily credential, and no private connectors, tracing or provider proxies
-in that process. Set `LLM_MODEL`, an explicit model endpoint and its matching
-credential (`OPENAI_BASE_URL` and `OPENAI_API_KEY`, or the selected DeepSeek
-configuration), and `TAVILY_API_KEY` in the private process environment. Leave
-`API_SECRET` empty or unset for this loopback connection. A separately
+in that process. Set `LLM_MODEL`, `TAVILY_API_KEY`, `OPENAI_BASE_URL` and
+`OPENAI_API_KEY` in the private process environment. For a `deepseek-*` model,
+`DEEPSEEK_API_BASE` and `DEEPSEEK_API_KEY` take precedence over their OpenAI
+counterparts when set. Use `deepseek-flash` at `https://api.deepseek.com` for
+official DeepSeek. Leave `API_SECRET` and `OPENAI_CUSTOM_HEADERS` empty or unset
+for this loopback connection. A separately
 configured general Research service can continue on its own port and database.
 
 ```sh

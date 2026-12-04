@@ -1,9 +1,13 @@
 """Dedicated public research service boundaries, with synthetic configuration."""
+import asyncio
+import json
 import re
 from shutil import copyfile
 import sqlite3
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
+import httpx
 import pytest
 
 from api.server import app
@@ -144,10 +148,9 @@ def test_public_store_affinity_changes_for_a_database_copy_or_file_replacement(t
     assert load_public_research_store(active, enabled=True) != original
 
 
-def test_public_deployment_explicit_provider_and_no_private_connectors(tmp_path):
-    from agent.research_deployment import validate_public_research_environment
-
-    config = {
+@pytest.fixture
+def public_model_environment(tmp_path):
+    return {
         "DECISION_RESEARCH_AGENT_DB_PATH": str(tmp_path / "public.db"),
         "LLM_MODEL": "synthetic-model",
         "LLM_FALLBACK_MODEL": "disabled",
@@ -155,6 +158,12 @@ def test_public_deployment_explicit_provider_and_no_private_connectors(tmp_path)
         "OPENAI_API_KEY": "synthetic-model-fixture",
         "TAVILY_API_KEY": "synthetic-search-fixture",
     }
+
+
+def test_public_deployment_explicit_provider_and_no_private_connectors(public_model_environment):
+    from agent.research_deployment import validate_public_research_environment
+
+    config = public_model_environment
     validate_public_research_environment(config)
     for name in config:
         with pytest.raises(RuntimeError, match="public_research_configuration_invalid"):
@@ -170,9 +179,86 @@ def test_public_deployment_explicit_provider_and_no_private_connectors(tmp_path)
         {"API_SECRET": "synthetic-runtime-secret"},
         {"DECISION_RESEARCH_AGENT_ENABLE_DURABLE_HITL": "true"},
         {"HTTP_PROXY": "http://127.0.0.1:9671"},
+        {"OPENAI_CUSTOM_HEADERS": "Authorization: Bearer synthetic-override"},
     ):
         with pytest.raises(RuntimeError, match="public_research_configuration_invalid"):
             validate_public_research_environment({**config, **updates})
+
+
+@pytest.mark.parametrize("updates", [
+    {
+        "LLM_MODEL": "deepseek_compatible",
+        "OPENAI_BASE_URL": "http://internal.example.com/v1",
+        "DEEPSEEK_API_BASE": "https://fixture.example.com/v1",
+    },
+    {
+        "LLM_MODEL": "deepseek_compatible",
+        "OPENAI_API_KEY": "",
+        "DEEPSEEK_API_KEY": "unused-test-key",
+    },
+    {"OPENAI_BASE_URL": "", "OPENAI_API_BASE": "https://fixture.example.com/v1"},
+    {"OPENAI_BASE_URL": "https://api.deepseek.com/v1"},
+])
+def test_public_validation_rejects_invalid_effective_route(public_model_environment, updates):
+    from agent.research_deployment import validate_public_research_environment
+
+    with pytest.raises(RuntimeError, match="public_research_configuration_invalid"):
+        validate_public_research_environment({**public_model_environment, **updates})
+
+
+@pytest.mark.parametrize(("updates", "endpoint", "model_name", "credential"), [
+    (
+        {"LLM_MODEL": "deepseek_compatible", "DEEPSEEK_API_BASE": "https://unused.example.com/v1",
+         "DEEPSEEK_API_KEY": "unused-test-key"},
+        "http://127.0.0.1:8731/v1", "deepseek_compatible", "synthetic-model-fixture",
+    ),
+    (
+        {"LLM_MODEL": "deepseek-v4-flash", "DEEPSEEK_API_BASE": "https://fixture.example.com/v1",
+         "DEEPSEEK_API_KEY": "third-party-test-key"},
+        "https://fixture.example.com/v1", "deepseek-v4-flash", "third-party-test-key",
+    ),
+    (
+        {"LLM_MODEL": "deepseek-v4-flash", "DEEPSEEK_API_BASE": "https://api.deepseek.com",
+         "DEEPSEEK_API_KEY": "", "OPENAI_API_BASE": "https://unused.example.com/v1"},
+        "https://api.deepseek.com", "deepseek-flash", "synthetic-model-fixture",
+    ),
+])
+def test_public_client_uses_the_validated_route(
+    monkeypatch, public_model_environment, updates, endpoint, model_name, credential,
+):
+    from langchain.chat_models import init_chat_model
+
+    from agent import llm
+    from agent.deepseek_chat_model import DeepSeekThinkingChatModel
+    from agent.research_deployment import validate_public_research_environment
+
+    config = {**public_model_environment, **updates}
+    validate_public_research_environment(config)
+    monkeypatch.setattr(llm, "PUBLIC_RESEARCH_ENABLED", True)
+    # test_llm_config reloads this module under constructor mocks.
+    monkeypatch.setattr(llm, "DeepSeekThinkingChatModel", DeepSeekThinkingChatModel)
+    monkeypatch.setattr(llm, "init_chat_model", init_chat_model)
+    captured = []
+
+    def mock_request(_transport, request):
+        captured.append((str(request.url), json.loads(request.content)["model"],
+                         request.headers["authorization"]))
+        return httpx.Response(200, json={
+            "model": model_name,
+            "choices": [{"message": {"role": "assistant", "content": "public fixture"},
+                         "finish_reason": "stop", "index": 0}],
+        })
+
+    async def mock_async_request(transport, request):
+        return mock_request(transport, request)
+
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", mock_request)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", mock_async_request)
+    with patch.dict("os.environ", config, clear=True):
+        client = llm.create_llm_model()
+        assert client.invoke("synthetic public question").content == "public fixture"
+        assert asyncio.run(client.ainvoke("synthetic public question")).content == "public fixture"
+    assert captured == [(f"{endpoint}/chat/completions", model_name, f"Bearer {credential}")] * 2
 
 
 def test_public_harness_compiles_only_the_public_network_researcher(monkeypatch):
@@ -271,7 +357,7 @@ def test_native_public_run_delivers_with_only_public_model_visible_tools(
 
 
 def test_public_model_transport_disables_ambient_http_configuration(monkeypatch):
-    import asyncio
+    from agent.model_routing import resolve_model_route
 
     monkeypatch.setenv("LLM_MODEL", "fixture-openai")
     monkeypatch.setenv("LLM_FALLBACK_MODEL", "disabled")
@@ -279,7 +365,7 @@ def test_public_model_transport_disables_ambient_http_configuration(monkeypatch)
     from agent import llm
 
     monkeypatch.setattr(llm, "PUBLIC_RESEARCH_ENABLED", True)
-    options = llm._model_kwargs("fixture-openai")
+    options = llm._model_kwargs(resolve_model_route("fixture-openai", {}))
     with options["http_client"] as client:
         assert client.trust_env is False
 

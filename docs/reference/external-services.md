@@ -21,10 +21,12 @@ provider SLA。
 - DeepSeek configuration prefers `DEEPSEEK_API_BASE` and
   `DEEPSEEK_API_KEY`; `OPENAI_BASE_URL` and `OPENAI_API_KEY` remain
   compatibility aliases. Non-DeepSeek identifiers retain the OpenAI-compatible
-  provider path.
+  provider path. Ordinary OpenAI-compatible Research also supports the SDK's
+  `OPENAI_API_BASE` alias when `OPENAI_BASE_URL` is unset.
 - `LLM_QWEN_MAX` 仅在 `LLM_MODEL` 未设置时作为兼容配置读取。官方
   `api.deepseek.com` 的旧 DeepSeek 配置归一为 `deepseek-flash`，同一个
-  Flash 的别名只启用一个模型。独立 fallback 需要显式配置，
+  Flash 的别名只启用一个模型。显式第三方端点保留所配置的模型 ID。
+  独立 fallback 需要显式配置，
   `deepseek-v4-pro` 作 fallback 时禁用。模型对应关系见 [DeepSeek 官方模型表](https://api-docs.deepseek.com/quick_start/pricing/)。
 - `LLM_THINKING_MODE` 的 effective value 只允许 `enabled` or `disabled`。
   既有 `off`、`none`、`false` aliases 归一化为 `disabled`。兼容端点仍可按

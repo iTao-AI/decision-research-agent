@@ -550,3 +550,30 @@ async def test_revocation_after_request_hook_blocks_body_transmission(monkeypatc
         assert not transmitted
     finally:
         await runner.aclose()
+
+
+@pytest.mark.parametrize("model", ["deepseek-v4-pro", "deepseek-v4-flash", "another-model"])
+@pytest.mark.parametrize("provider", ["deepseek", "openai-compatible"])
+def test_official_deepseek_diagnosis_requires_current_flash(model, provider):
+    from fieldwork.diagnosis_runtime import DiagnosisFailure, diagnosis_runner_from_environment
+
+    with pytest.raises(DiagnosisFailure, match="diagnosis_deepseek_flash_required"):
+        diagnosis_runner_from_environment({
+            "FIELDWORK_DIAGNOSIS_PROVIDER": provider,
+            "FIELDWORK_DIAGNOSIS_BASE_URL": "https://api.deepseek.com",
+            "FIELDWORK_DIAGNOSIS_MODEL": model,
+            "FIELDWORK_DIAGNOSIS_API_KEY": "locked-offline-fixture",
+        })
+
+
+@pytest.mark.asyncio
+async def test_model_output_exhaustion_surfaces_its_own_diagnosis_failure():
+    from fieldwork.diagnosis_runtime import DiagnosisFailure, DiagnosisRunner
+
+    model = ScriptedModel(steps=[
+        lambda _: AIMessage(content="", response_metadata={"finish_reason": "length"}),
+    ])
+    runner = DiagnosisRunner(model, destination="local:scripted")
+    with pytest.raises(DiagnosisFailure, match="^diagnosis_output_limit$"):
+        await runner.run("Diagnose", SOURCES, **options())
+    assert model.rounds == 1

@@ -13,6 +13,7 @@ const omissionLabels: Record<string, string> = {
 };
 const runErrors: Record<string, string> = {
   diagnosis_failed: "诊断执行失败。", diagnosis_timeout: "本轮诊断已超时。",
+  diagnosis_output_limit: "本轮模型回复达到长度上限。已保存的工作稿可以继续编辑。",
   diagnosis_model_limit: "已达本轮模型调用上限。", diagnosis_tool_limit: "已达本轮工具调用上限。",
   diagnosis_proposal_invalid: "模型回复未形成可用建议。", diagnosis_citation_unobserved: "部分引用没有匹配实际回读。",
   diagnosis_citation_missing: "模型回复缺少可核对引用。", diagnosis_private_debug_enabled: "当前调试配置不允许发送项目材料。",

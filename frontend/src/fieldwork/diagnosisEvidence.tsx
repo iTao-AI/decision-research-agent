@@ -76,16 +76,21 @@ export function DiagnosisMaterials({ project, busy, mutate, onRead }: {
         const hasGrant = !!(material.grant_destination || material.granted);
         const otherDestination = hasGrant && !material.granted;
         const label = `${material.title} 第 ${material.version} 版`;
+        const grantStatus = material.granted ? "已授权给当前诊断目的地"
+          : otherDestination ? `仍授权给此前目的地 ${material.grant_destination}`
+            : destination ? "未授权给当前诊断目的地" : "未授权模型处理";
         return <li key={material.id}>
           <div className="fd-row">
-            <div><strong>{material.title}</strong><p className="fd-muted">{kindLabels[material.kind]} · 第 {material.version} 版
-              {!material.active && " · 已替换"}{material.granted && " · 已授权诊断"}{!hasGrant && " · 未授权诊断"}</p>
-              {otherDestination && <p className="fd-muted">仍授权给此前目的地 {material.grant_destination}</p>}</div>
+            <div>
+              <strong>{material.title}</strong>
+              <p className="fd-muted">{kindLabels[material.kind]} · 第 {material.version} 版 · {material.active ? "当前版" : "历史版（已替换）"}</p>
+              <p className="fd-muted">{grantStatus}</p>
+            </div>
             <div className="fd-actions">
               {hasGrant && <button type="button" className="fd-secondary" disabled={busy} aria-label={`撤回授权 ${label}`}
                 onClick={() => void mutate(() => diagnosisApi.materialGrant(project.id, material.id, material.grant_destination ?? destination, false),
                   "材料的诊断授权已撤回。")}>撤回授权</button>}
-              {destination && !material.granted && (material.active || hasGrant) && <button type="button" className="fd-secondary" disabled={busy}
+              {destination && !material.granted && <button type="button" className="fd-secondary" disabled={busy}
                 aria-label={`授权诊断 ${label}`}
                 onClick={() => void mutate(() => diagnosisApi.materialGrant(project.id, material.id, destination, true),
                   "这个版本已授权给当前诊断目的地。")}>{otherDestination ? "改为授权当前模型" : "授权诊断"}</button>}
@@ -112,7 +117,7 @@ export function DiagnosisMaterials({ project, busy, mutate, onRead }: {
           <option value="">新增独立材料</option>
           {active.map((material) => <option key={material.id} value={material.id}>替换 {material.title}（第 {material.version} 版）</option>)}
         </select></label>
-        {replaces && <p className="fd-muted">新旧版分别授权。旧版保留引用和已有授权，可单独撤回。</p>}
+        {replaces && <p className="fd-muted">旧版保留引用。新旧版均可单独授权或撤回。</p>}
         {kind === "pdf" ? <>
           <label>PDF 文件<input key={epoch} type="file" accept=".pdf,application/pdf" disabled={blocked || !project.pdf_available}
             onChange={(event) => void readFile(event)} /></label>

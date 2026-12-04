@@ -12,6 +12,8 @@ from pydantic import model_validator
 from agent.provider_observability import emit_protocol_validation
 
 
+DEEPSEEK_FLASH_MODEL = "deepseek-flash"
+
 _ALIGNMENT_INVALID = "deepseek_reasoning_message_alignment_invalid"
 _REASONING_MISSING = "deepseek_reasoning_content_missing"
 _THINKING_MODE_INVALID = "deepseek_thinking_mode_invalid"
@@ -143,6 +145,18 @@ def _serialized_has_tool_calls(message: object) -> bool:
     )
 
 
+def _reported_zero_flash_reasoning(message: AIMessage) -> bool:
+    provider = message.response_metadata
+    if (
+        provider.get("model_provider") != "deepseek"
+        or provider.get("model_name") != DEEPSEEK_FLASH_MODEL
+    ):
+        return False
+    usage = message.usage_metadata or {}
+    tokens = (usage.get("output_token_details") or {}).get("reasoning")
+    return type(tokens) is int and tokens == 0
+
+
 class DeepSeekThinkingChatModel(ChatDeepSeek):
     """ChatDeepSeek with the required thinking/tool request round trip."""
 
@@ -201,6 +215,9 @@ class DeepSeekThinkingChatModel(ChatDeepSeek):
             )
             raise DeepSeekReasoningProtocolError(_ALIGNMENT_INVALID)
 
+        flash_tools_enabled = (
+            self.model_name == DEEPSEEK_FLASH_MODEL and bool(payload.get("tools"))
+        )
         for original, serialized in zip(
             original_messages,
             serialized_messages,
@@ -220,7 +237,11 @@ class DeepSeekThinkingChatModel(ChatDeepSeek):
                     validated_messages=validated_messages,
                 )
                 raise DeepSeekReasoningProtocolError(_ALIGNMENT_INVALID)
-            if not serialized_has_tools:
+            if not serialized_has_tools and not (
+                flash_tools_enabled
+                and isinstance(serialized, dict)
+                and serialized.get("role") == "assistant"
+            ):
                 continue
             if not isinstance(original, AIMessage):
                 emit_protocol_validation(
@@ -238,10 +259,15 @@ class DeepSeekThinkingChatModel(ChatDeepSeek):
             reasoning_content = original.additional_kwargs.get(
                 "reasoning_content"
             )
-            if (
-                not isinstance(reasoning_content, str)
-                or not reasoning_content.strip()
-            ):
+            has_reasoning = (
+                isinstance(reasoning_content, str) and bool(reasoning_content.strip())
+            )
+            provider_reported_empty = (
+                self.model_name == DEEPSEEK_FLASH_MODEL
+                and (reasoning_content is None or reasoning_content == "")
+                and _reported_zero_flash_reasoning(original)
+            )
+            if not has_reasoning and not provider_reported_empty:
                 emit_protocol_validation(
                     model_role=self.model_role,
                     thinking_mode=_thinking_mode(self.extra_body),
@@ -257,7 +283,7 @@ class DeepSeekThinkingChatModel(ChatDeepSeek):
             serialized["reasoning_content"] = reasoning_content
             validated_messages += 1
 
-        if historical_tool_call_messages:
+        if validated_messages:
             emit_protocol_validation(
                 model_role=self.model_role,
                 thinking_mode="enabled",

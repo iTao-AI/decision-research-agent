@@ -1,5 +1,6 @@
 """Tests for official DeepSeek LLM configuration."""
 import importlib
+import json
 import sys
 from typing import Any
 from unittest.mock import patch
@@ -9,6 +10,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.runnables import RunnableLambda
+import httpx
 import pytest
 from pydantic import BaseModel, Field
 
@@ -110,7 +112,7 @@ def _reload_llm(monkeypatch, env: dict[str, str]):
     return llm, deepseek_calls, openai_calls
 
 
-def test_default_models_use_official_deepseek_provider(monkeypatch):
+def test_default_model_uses_only_official_deepseek_flash(monkeypatch):
     llm, deepseek_calls, openai_calls = _reload_llm(
         monkeypatch,
         {
@@ -119,63 +121,169 @@ def test_default_models_use_official_deepseek_provider(monkeypatch):
         },
     )
 
-    assert [call["model"] for call in deepseek_calls] == [
-        "deepseek-v4-pro",
-        "deepseek-v4-flash",
-    ]
-    assert [call["model_role"] for call in deepseek_calls] == [
-        "primary",
-        "fallback",
-    ]
     assert openai_calls == []
-    for call in deepseek_calls:
-        assert "model_provider" not in call
-        assert call["api_key"] == "legacy-test-key"
-        assert call["base_url"] == "https://api.deepseek.com"
-        assert call["timeout"] == 120.0
-        assert call["reasoning_effort"] == "max"
-        assert call["extra_body"] == {"thinking": {"type": "enabled"}}
-    assert deepseek_calls[0]["tags"] == [
+    assert len(deepseek_calls) == 1
+    call = deepseek_calls[0]
+    assert call["model"] == "deepseek-flash"
+    assert call["model_role"] == "single"
+    assert "model_provider" not in call
+    assert call["api_key"] == "legacy-test-key"
+    assert call["base_url"] == "https://api.deepseek.com"
+    assert call["timeout"] == 120.0
+    assert call["reasoning_effort"] == "max"
+    assert call["extra_body"] == {"thinking": {"type": "enabled"}}
+    assert call["profile"]["max_input_tokens"] == 1_000_000
+    assert call["tags"] == [
         "provider:deepseek",
-        "model-role:primary",
+        "model-role:single",
         "protocol:deepseek-reasoning-content-v1",
     ]
-    assert deepseek_calls[0]["metadata"] == {
+    assert call["metadata"] == {
         "provider_family": "deepseek",
-        "model_role": "primary",
+        "model_role": "single",
         "provider_protocol": "deepseek-reasoning-content-v1",
         "thinking_mode": "enabled",
     }
-    assert deepseek_calls[1]["tags"] == [
-        "provider:deepseek",
-        "model-role:fallback",
-        "protocol:deepseek-reasoning-content-v1",
-    ]
-    assert deepseek_calls[1]["metadata"]["model_role"] == "fallback"
+    assert isinstance(llm.model, llm.CapabilityAwareChatModel)
+    assert llm.model.metadata["model_role"] == "single"
+
+
+@pytest.mark.parametrize(
+    ("primary", "fallback"),
+    [
+        ("deepseek-flash", "deepseek-v4-flash"),
+        ("deepseek-v4-flash", "deepseek-flash"),
+        ("deepseek-v4-flash-vision-exp", "deepseek-v4-flash"),
+        ("deepseek-flash", "deepseek-v4-pro"),
+    ],
+)
+def test_flash_aliases_and_pro_do_not_create_a_fallback(
+    monkeypatch, primary, fallback,
+):
+    llm, calls, _ = _reload_llm(
+        monkeypatch,
+        {
+            "DEEPSEEK_API_BASE": "https://api.deepseek.com",
+            "DEEPSEEK_API_KEY": "test-key",
+            "LLM_MODEL": primary,
+            "LLM_FALLBACK_MODEL": fallback,
+        },
+    )
+
+    assert isinstance(llm.model, llm.CapabilityAwareChatModel)
+    assert [call["model"] for call in calls] == ["deepseek-flash"]
+
+
+def test_distinct_explicit_openai_compatible_fallback_is_configurable(monkeypatch):
+    llm, deepseek_calls, openai_calls = _reload_llm(
+        monkeypatch,
+        {
+            "DEEPSEEK_API_KEY": "deepseek-test-key",
+            "OPENAI_API_KEY": "openai-test-key",
+            "OPENAI_BASE_URL": "https://openai.example/v1",
+            "LLM_FALLBACK_MODEL": "fixture-model",
+        },
+    )
 
     assert isinstance(llm.model, llm.FallbackChatModel)
-    assert isinstance(llm.model.primary, llm.CapabilityAwareChatModel)
-    assert isinstance(llm.model.fallback, llm.CapabilityAwareChatModel)
-    assert llm.model.tags == [
-        "provider:deepseek",
-        "model-role:primary",
-        "protocol:deepseek-reasoning-content-v1",
-        "fallback:configured",
+    assert [call["model"] for call in deepseek_calls] == ["deepseek-flash"]
+    assert [call["model"] for call in openai_calls] == ["fixture-model"]
+    assert openai_calls[0]["model_provider"] == "openai"
+
+
+@pytest.mark.parametrize("model_name", ["deepseek-v4-pro", "deepseek-chat", "deepseek-reasoner"])
+def test_old_primary_configuration_on_official_deepseek_uses_flash(monkeypatch, model_name):
+    _, deepseek_calls, openai_calls = _reload_llm(
+        monkeypatch,
+        {"DEEPSEEK_API_KEY": "test-key", "LLM_MODEL": model_name},
+    )
+
+    assert [call["model"] for call in deepseek_calls] == ["deepseek-flash"]
+    assert openai_calls == []
+
+
+@pytest.mark.parametrize("model_name", ["deepseek-typo", "gpt-4.1-mini"])
+def test_invalid_model_on_explicit_official_deepseek_route_fails_closed(monkeypatch, model_name):
+    with pytest.raises(ValueError, match="official_deepseek_requires_flash"):
+        _reload_llm(
+            monkeypatch,
+            {
+                "OPENAI_API_KEY": "test-key",
+                "OPENAI_BASE_URL": "https://api.deepseek.com/v1",
+                "LLM_MODEL": model_name,
+            },
+        )
+
+
+def test_default_flash_tool_binding_sends_official_chat_completions_body(monkeypatch):
+    llm, _, _ = _reload_llm(
+        monkeypatch,
+        {
+            "DEEPSEEK_API_KEY": "test-key",
+            "DEEPSEEK_API_BASE": "https://api.deepseek.com",
+            "LLM_FALLBACK_MODEL": "deepseek-v4-flash",
+        },
+    )
+    requests = []
+
+    def capture_request(request):
+        requests.append((request.url, json.loads(request.content)))
+        return httpx.Response(200, json={
+            "id": "test-response",
+            "object": "chat.completion",
+            "created": 0,
+            "model": "deepseek-flash",
+            "choices": [{
+                "index": 0,
+                "finish_reason": "stop",
+                "message": {
+                    "role": "assistant",
+                    "content": "review complete",
+                    "reasoning_content": "review reasoning",
+                },
+            }],
+        })
+
+    messages = [
+        HumanMessage(content="record the first observation"),
+        AIMessage(
+            content="first observation",
+            additional_kwargs={"reasoning_content": "first reasoning"},
+        ),
+        HumanMessage(content="check the total"),
+        AIMessage(
+            content="",
+            tool_calls=[{"name": "submit_packet", "args": {}, "id": "total"}],
+            additional_kwargs={"reasoning_content": "tool reasoning"},
+        ),
+        ToolMessage(content="4", tool_call_id="total"),
     ]
-    expected_metadata = {
-        "provider_family": "deepseek",
-        "model_role": "primary",
-        "provider_protocol": "deepseek-reasoning-content-v1",
-        "thinking_mode": "enabled",
-        "fallback_configured": True,
-    }
-    assert {
-        key: llm.model.metadata[key] for key in expected_metadata
-    } == expected_metadata
-    assert set(llm.model.metadata) <= {
-        *expected_metadata,
-        "lc_versions",
-    }
+    with httpx.Client(transport=httpx.MockTransport(capture_request)) as client:
+        monkeypatch.setattr(
+            llm,
+            "DeepSeekThinkingChatModel",
+            lambda **kwargs: DeepSeekThinkingChatModel(
+                http_client=client,
+                max_retries=0,
+                **kwargs,
+            ),
+        )
+        model = llm.create_llm_model()
+        answer = model.bind_tools(
+            [_official_tool_schema()], tool_choice="auto",
+        ).invoke(messages)
+
+    assert answer.content == "review complete"
+    assert len(requests) == 1
+    url, body = requests[0]
+    assert url == httpx.URL("https://api.deepseek.com/chat/completions")
+    assert body["model"] == "deepseek-flash"
+    assert body["thinking"] == {"type": "enabled"}
+    assert body["reasoning_effort"] == "max"
+    assert "tool_choice" not in body
+    assert body["tools"][0]["function"]["name"] == "submit_packet"
+    assert body["messages"][1]["reasoning_content"] == "first reasoning"
+    assert body["messages"][3]["reasoning_content"] == "tool reasoning"
 
 
 def test_deepseek_specific_configuration_wins(monkeypatch):
@@ -244,13 +352,15 @@ def test_primary_and_fallback_receive_the_same_provider_policy(monkeypatch):
         {
             "DEEPSEEK_API_KEY": "deepseek-test-key",
             "DEEPSEEK_API_BASE": "https://deepseek.example/v1",
+            "LLM_MODEL": "deepseek-flash",
+            "LLM_FALLBACK_MODEL": "deepseek-r1",
         },
     )
 
     assert isinstance(llm.model, llm.FallbackChatModel)
     assert [call["model"] for call in deepseek_calls] == [
-        "deepseek-v4-pro",
-        "deepseek-v4-flash",
+        "deepseek-flash",
+        "deepseek-r1",
     ]
     assert {
         (
@@ -283,7 +393,7 @@ def test_thinking_disabled_aliases_are_normalized_for_request_and_observability(
         },
     )
 
-    assert len(deepseek_calls) == 2
+    assert len(deepseek_calls) == 1
     for call in deepseek_calls:
         assert call["extra_body"] == {"thinking": {"type": "disabled"}}
         assert call["metadata"]["thinking_mode"] == "disabled"
@@ -312,7 +422,8 @@ def test_callbacks_are_attached_to_primary_and_fallback(monkeypatch):
         monkeypatch,
         {
             "OPENAI_API_KEY": "test-key",
-            "OPENAI_BASE_URL": "https://api.deepseek.com",
+            "DEEPSEEK_API_BASE": "https://deepseek.example/v1",
+            "LLM_FALLBACK_MODEL": "deepseek-r1",
         },
     )
     calls.clear()
@@ -320,7 +431,7 @@ def test_callbacks_are_attached_to_primary_and_fallback(monkeypatch):
     callbacks = [BaseCallbackHandler()]
     model = llm.create_llm_model(callbacks=callbacks)
 
-    assert model.primary.model_name == "deepseek-v4-pro"
+    assert model.primary.model_name == "deepseek-flash"
     assert model.callbacks == callbacks
     assert model.primary.callbacks == callbacks
     assert model.fallback.callbacks == callbacks
@@ -331,7 +442,8 @@ def test_llm_model_overrides_legacy_qwen_env(monkeypatch):
     _, calls, _ = _reload_llm(
         monkeypatch,
         {
-            "OPENAI_API_KEY": "test-key",
+            "DEEPSEEK_API_KEY": "test-key",
+            "DEEPSEEK_API_BASE": "https://deepseek.example/v1",
             "LLM_QWEN_MAX": "deepseek-chat",
             "LLM_MODEL": "deepseek-v4-pro",
         },
@@ -344,7 +456,8 @@ def test_legacy_qwen_env_is_still_supported_when_llm_model_missing(monkeypatch):
     _, calls, _ = _reload_llm(
         monkeypatch,
         {
-            "OPENAI_API_KEY": "test-key",
+            "DEEPSEEK_API_KEY": "test-key",
+            "DEEPSEEK_API_BASE": "https://deepseek.example/v1",
             "LLM_QWEN_MAX": "deepseek-chat",
         },
     )
@@ -353,8 +466,7 @@ def test_legacy_qwen_env_is_still_supported_when_llm_model_missing(monkeypatch):
     assert "reasoning_effort" not in calls[0]
     assert calls[0]["extra_body"] == {"thinking": {"type": "disabled"}}
     assert calls[0]["timeout"] == 120.0
-    assert calls[1]["model"] == "deepseek-v4-flash"
-    assert calls[1]["reasoning_effort"] == "max"
+    assert len(calls) == 1
 
 
 def test_legacy_primary_and_fallback_preserve_fixed_model_identities(
@@ -363,7 +475,8 @@ def test_legacy_primary_and_fallback_preserve_fixed_model_identities(
     _, calls, _ = _reload_llm(
         monkeypatch,
         {
-            "OPENAI_API_KEY": "test-key",
+            "DEEPSEEK_API_KEY": "test-key",
+            "DEEPSEEK_API_BASE": "https://deepseek.example/v1",
             "LLM_MODEL": "deepseek-chat",
             "LLM_FALLBACK_MODEL": "deepseek-reasoner",
         },
@@ -615,6 +728,7 @@ def test_official_automatic_tool_choice_is_absent_from_bound_payload(
         ("deepseek-v4-pro", "required"),
         ("deepseek-v4-flash", "none"),
         ("deepseek-v4-flash", "required"),
+        ("deepseek-flash", "required"),
     ],
 )
 def test_official_semantic_tool_choice_uses_disabled_independent_copy(
@@ -819,7 +933,7 @@ def test_fallback_disabled_still_returns_capability_aware_model(monkeypatch):
     model = llm.create_llm_model()
 
     assert isinstance(model, llm.CapabilityAwareChatModel)
-    assert model.model_name == "deepseek-v4-pro"
+    assert model.model_name == "deepseek-flash"
 
 
 def test_matching_fallback_model_still_returns_capability_aware_model(monkeypatch):
@@ -827,14 +941,14 @@ def test_matching_fallback_model_still_returns_capability_aware_model(monkeypatc
         monkeypatch,
         {
             "OPENAI_API_KEY": "test-key",
-            "LLM_FALLBACK_MODEL": "deepseek-v4-pro",
+            "LLM_FALLBACK_MODEL": "deepseek-flash",
         },
     )
 
     model = llm.create_llm_model()
 
     assert isinstance(model, llm.CapabilityAwareChatModel)
-    assert model.model_name == "deepseek-v4-pro"
+    assert model.model_name == "deepseek-flash"
 
 
 def test_fallback_chat_model_forwards_forced_tool_choice_to_compatible_models(monkeypatch):

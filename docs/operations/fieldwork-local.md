@@ -43,7 +43,9 @@ operator-managed file.
 - `FIELDWORK_DIAGNOSIS_PROVIDER` accepts `openai-compatible` or `deepseek`.
 - `FIELDWORK_DIAGNOSIS_BASE_URL` is that route's HTTPS API base, or an HTTP loopback
   API base. Include the provider's path prefix when required.
-- `FIELDWORK_DIAGNOSIS_MODEL` is the exact model identifier.
+- `FIELDWORK_DIAGNOSIS_MODEL` is the exact model identifier. For the official
+  DeepSeek route use `deepseek-flash` at `https://api.deepseek.com`. Fieldwork
+  uses the DeepSeek thinking adapter and a single destination.
 - `FIELDWORK_DIAGNOSIS_API_KEY` holds that destination's credential when required.
 
 The workspace displays the configured destination. Grant model processing
@@ -66,7 +68,9 @@ Replacements retain the older source for local review and preserve its
 separate grant. Ask the model to explain the conflict and identify what
 changes. Compare its proposals and preserve your own wording on save.
 A page refresh or service restart preserves submitted intent. An interrupted
-diagnosis needs a new explicit start.
+diagnosis needs a new explicit start. A model completion that reaches its
+length limit without a proposal leaves the saved working draft available and
+shows a length-limit failure in the run history.
 
 ### Bring public research back to the draft
 

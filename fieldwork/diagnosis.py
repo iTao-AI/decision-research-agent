@@ -526,7 +526,8 @@ class DiagnosisWorkspace:
             # External/tool errors can contain private text, request data, or local paths.
             from fieldwork.diagnosis_runtime import DiagnosisFailure
 
-            safe = {"diagnosis_model_limit", "diagnosis_tool_limit", "diagnosis_timeout", "diagnosis_proposal_invalid",
+            safe = {"diagnosis_model_limit", "diagnosis_tool_limit", "diagnosis_timeout", "diagnosis_output_limit",
+                    "diagnosis_proposal_invalid",
                     "diagnosis_citation_unobserved", "diagnosis_citation_missing", "diagnosis_private_debug_enabled"}
             code = error.code if isinstance(error, DiagnosisFailure) and error.code in safe else "diagnosis_failed"
             self.fail(project, identity, code)

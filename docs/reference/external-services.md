@@ -4,7 +4,7 @@
 
 | 服务 | 用途 | 超时 | 重试与降级 |
 |---|---|---|---|
-| Official DeepSeek provider integration | LLM 推理 | client `timeout=120` | 可配置 fallback model；provider 错误继续按调用方契约处理 |
+| Official DeepSeek provider integration | LLM 推理 | client `timeout=120` | 默认单模型 `deepseek-flash`；provider 错误按调用方契约处理 |
 | Tavily Search | 公共网络搜索 | 单次 15s，并设置有界总超时 | 3 total attempts；成功结果进入短期 cache；无备用搜索引擎 |
 | RAGFlow | 可选知识库检索 | 单次 60s | 非 timeout 异常最多 3 total attempts；terminal on timeout；失败返回有界错误文本 |
 | MySQL | 通用 profile 的只读数据查询 | 连接 10s，读取/查询 30s | 连接池管理；无透明写入或跨服务 fallback |
@@ -16,30 +16,33 @@ provider SLA。
 ## DeepSeek And OpenAI-Compatible Providers
 
 - `deepseek-*` model identifiers use the official LangChain DeepSeek integration.
+  Ordinary Research defaults to `deepseek-flash`, the current official Flash
+  alias, with thinking enabled and `LLM_REASONING_EFFORT=max`.
 - DeepSeek configuration prefers `DEEPSEEK_API_BASE` and
   `DEEPSEEK_API_KEY`; `OPENAI_BASE_URL` and `OPENAI_API_KEY` remain
-  compatibility aliases.
-- Non-DeepSeek identifiers retain the OpenAI-compatible provider path.
-- `LLM_QWEN_MAX` 仅在 `LLM_MODEL` 未设置时作为兼容配置读取。
+  compatibility aliases. Non-DeepSeek identifiers retain the OpenAI-compatible
+  provider path.
+- `LLM_QWEN_MAX` 仅在 `LLM_MODEL` 未设置时作为兼容配置读取。官方
+  `api.deepseek.com` 的旧 DeepSeek 配置归一为 `deepseek-flash`，同一个
+  Flash 的别名只启用一个模型。独立 fallback 需要显式配置，
+  `deepseek-v4-pro` 作 fallback 时禁用。模型对应关系见 [DeepSeek 官方模型表](https://api-docs.deepseek.com/quick_start/pricing/)。
 - `LLM_THINKING_MODE` 的 effective value 只允许 `enabled` or `disabled`。
-  `deepseek-v4-pro` 与 `deepseek-v4-flash` 是 dual-mode，未设置时默认为
-  `enabled`；既有 `off`、`none`、`false` aliases 归一化为 `disabled`。
-  `deepseek-chat` 和 `deepseek-reasoner` 在 2026-07-24 15:59 UTC 退役前分别
-  保留 `deepseek-v4-flash` 的 fixed non-thinking 与 thinking compatibility
-  identity；显式冲突 mode 在 model construction 前 fail closed。其他非法值
-  同样 fail closed。每个 DeepSeek request 都显式携带 canonical
-  `thinking.type`，不依赖 provider 默认值。
-- Official primary/fallback leaf models 对 sync 与 async client 均显式设置
-  `timeout=120`；tool-binding copies 保留该值。这是 client request timeout，
-  不是 provider SLA。Fallback model 是 provider/model fallback，不代表对所有
-  错误自动成功或具备可用性承诺。
-- Thinking-mode assistant tool calls preserve the exact
-  `reasoning_content` as provider protocol state for the next request.
+  既有 `off`、`none`、`false` aliases 归一化为 `disabled`。兼容端点仍可按
+  `deepseek-chat` 和 `deepseek-reasoner` 的旧配置分别使用固定 non-thinking
+  和 thinking 模式，这两个 ID 的官方服务于 2026-07-24 15:59 UTC 退役。固定
+  模式冲突或非法模式在构建模型时拒绝。每个 DeepSeek 请求显式携带
+  `thinking.type`。
+- DeepSeek 的 sync/async client 和 tool-binding copies 设置 client request
+  `timeout=120`。显式的独立 fallback 按调用方契约处理 provider 错误。
+- Thinking 模式会原样回传历史工具调用的 `reasoning_content`。官方
+  `deepseek-flash` 在当前请求携带工具时，也回传历史普通助手回复的
+  `reasoning_content`。当 Flash 回复明确报告零 reasoning tokens 时保留服务端
+  的空值语义。协议见 [DeepSeek Thinking Mode](https://api-docs.deepseek.com/guides/thinking_mode/)。
 - Provider protocol state is not Evidence, application state, review,
   publication, or delivery authority.
 - Thinking enabled 时，`None`、`False` 与 `auto` automatic selection 均通过
   省略 `tool_choice` 表达。`none` 或 forced/specific selection 需要显式
-  `tool_choice` 时，dual-mode V4 运行时只对该次 tool binding 使用关闭
+  `tool_choice` 时，双模式模型只对该次 tool binding 使用关闭
   thinking 的模型副本；fixed-thinking `deepseek-reasoner` 则在 transport 前
   fail closed。原模型保持配置的 thinking mode。
 - Provider-free tests cover the protocol adapter and real DeepAgents

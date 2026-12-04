@@ -199,8 +199,9 @@ test("withdraws a replaced material grant and the previous draft grants from the
 
 test("allows withdrawing grants to an old destination even when the model has been disabled", async () => {
   const oldDestination = "旧模型目的地";
-  const material = { id: "old", title: "夜班札记", kind: "text", active: true, granted: false, version: 1,
+  const material = { id: "old", title: "夜班札记", kind: "text", active: false, granted: false, version: 1,
     anchors: ["p-1"], columns: [], replaces: null, grant_destination: oldDestination };
+  const current = { ...material, id: "new", active: true, version: 2, replaces: "old", grant_destination: null };
   let materialDestination: string | null = oldDestination;
   let draftDestination: string | null = oldDestination;
   const user = openProject((path, options) => {
@@ -212,16 +213,58 @@ test("allows withdrawing grants to an old destination even when the model has be
       expect(JSON.parse(String(options?.body))).toEqual({ allowed: false, destination: oldDestination, revision: "first" });
       draftDestination = null;
     }
-    return Response.json({ ...baseProject, materials: [{ ...material, grant_destination: materialDestination }],
+    return Response.json({ ...baseProject, materials: [{ ...material, grant_destination: materialDestination }, current],
       draft: { ...baseProject.draft, text: "先核实分工", grant_destination: draftDestination } });
   });
 
   await user.click(await screen.findByRole("button", { name: "撤回授权 夜班札记 第 1 版" }));
   await screen.findByText("材料的诊断授权已撤回。");
+  expect(screen.queryByRole("button", { name: /授权诊断 夜班札记/ })).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "撤回工作稿授权" }));
   await screen.findByText("工作稿的诊断授权已撤回。");
   expect(screen.queryByRole("button", { name: "撤回工作稿授权" })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "启动诊断" })).toBeDisabled();
+});
+
+test("grants and revokes the exact replaced version that was imported without a model grant", async () => {
+  const destination = "明确批准的模型";
+  const previous = { id: "old", title: "夜班札记", kind: "text", active: false, granted: false, version: 1,
+    anchors: ["p-1"], columns: [], replaces: null };
+  const current = { ...previous, id: "new", active: true, version: 2, replaces: "old" };
+  const unrelated = { ...previous, id: "other", title: "其他交接备注", active: true };
+  const draft = { ...baseProject.draft, text: "留在项内的工作稿" };
+  const requests: Array<{ path: string; body: unknown }> = [];
+  let granted = false;
+  const user = openProject((path, options) => {
+    if (path === `${projectPath}/materials/old/grant` && options?.method === "PUT") {
+      const body = JSON.parse(String(options.body));
+      requests.push({ path, body });
+      granted = body.allowed;
+      return Response.json({ ...previous, granted, grant_destination: granted ? destination : null });
+    }
+    if (path !== projectPath) throw new Error(`Unexpected request ${path}`);
+    return Response.json({ ...baseProject, destination, draft,
+      materials: [{ ...previous, granted, grant_destination: granted ? destination : null }, current, unrelated] });
+  });
+
+  const materials = within(await screen.findByRole("region", { name: "项目材料" }));
+  await user.click(await materials.findByRole("button", { name: "授权诊断 夜班札记 第 1 版" }));
+  const revoke = await materials.findByRole("button", { name: "撤回授权 夜班札记 第 1 版" });
+  expect(revoke.closest("li")).toHaveTextContent(/第 1 版.*历史版.*已授权给当前诊断目的地/);
+  expect(materials.getByRole("button", { name: "授权诊断 夜班札记 第 2 版" }).closest("li"))
+    .toHaveTextContent(/第 2 版.*当前版.*未授权给当前诊断目的地/);
+  expect(materials.getByRole("button", { name: "授权诊断 其他交接备注 第 1 版" })).toBeEnabled();
+  expect(screen.getByRole("textbox", { name: "工作稿正文" })).toHaveValue(draft.text);
+  expect(screen.getByText(/1 份材料已授权.*含 1 份旧版.*无已授权稿/)).toBeVisible();
+
+  await user.click(revoke);
+  expect((await materials.findByRole("button", { name: "授权诊断 夜班札记 第 1 版" })).closest("li"))
+    .toHaveTextContent(/历史版.*未授权给当前诊断目的地/);
+  expect(materials.getByRole("button", { name: "回读 夜班札记 p-1 第 1 版" })).toBeVisible();
+  expect(requests).toEqual([
+    { path: `${projectPath}/materials/old/grant`, body: { allowed: true, destination } },
+    { path: `${projectPath}/materials/old/grant`, body: { allowed: false, destination } },
+  ]);
 });
 
 test("rejects a malformed UTF-8 file and preserves the existing material entry", async () => {

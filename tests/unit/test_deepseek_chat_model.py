@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import json
+
+import httpx
 
 import pytest
 from langchain_core.messages import (
@@ -331,6 +334,100 @@ def _completion_with_reasoning() -> ChatCompletion:
             },
         }
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("reasoning_fields", "reasoning_tokens", "expected"),
+    [
+        ({"reasoning_content": ""}, 0, ""),
+        ({"reasoning_content": None}, 0, None),
+        ({}, 0, None),
+        ({"reasoning_content": ""}, 7, None),
+        ({"reasoning_content": ""}, None, None),
+    ],
+)
+async def test_flash_zero_reasoning_is_preserved_from_provider_to_next_tool_request(
+    reasoning_fields, reasoning_tokens, expected,
+):
+    received = []
+    completion = _completion_with_reasoning().model_dump()
+    completion["model"] = "deepseek-flash"
+    message = completion["choices"][0]["message"]
+    del message["reasoning_content"]
+    message.update(reasoning_fields)
+    if reasoning_tokens is not None:
+        completion["usage"]["completion_tokens_details"] = {
+            "reasoning_tokens": reasoning_tokens
+        }
+
+    def respond(request):
+        received.append(json.loads(request.content))
+        if len(received) == 1:
+            return httpx.Response(200, json=completion)
+        return httpx.Response(200, json={
+            **completion,
+            "choices": [{
+                "index": 0,
+                "finish_reason": "stop",
+                "message": {"role": "assistant", "content": "checked"},
+            }],
+        })
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        model = DeepSeekThinkingChatModel(
+            model="deepseek-flash",
+            base_url="https://api.deepseek.com",
+            api_key="placeholder",
+            http_async_client=client,
+            max_retries=0,
+        ).bind_tools([{
+            "type": "function",
+            "function": {
+                "name": "internet_search",
+                "parameters": {"type": "object", "properties": {}},
+            },
+        }])
+        first_user_turn = HumanMessage(content="Check the total.")
+        first = await model.ainvoke([first_user_turn])
+        history = [
+            first_user_turn,
+            first,
+            ToolMessage(content="total is 4", tool_call_id="call-1"),
+        ]
+        if reasoning_tokens == 0:
+            second = await model.ainvoke(history)
+            assert second.content == "checked"
+            assert len(received) == 2
+            forwarded = received[1]["messages"][1]
+            assert forwarded["reasoning_content"] == expected
+            assert forwarded["tool_calls"][0]["id"] == "call-1"
+        else:
+            with pytest.raises(DeepSeekReasoningProtocolError) as raised:
+                await model.ainvoke(history)
+            assert raised.value.code == "deepseek_reasoning_content_missing"
+            assert len(received) == 1
+
+
+def test_flash_does_not_treat_unattributed_zero_as_provider_reasoning():
+    message = AIMessage(
+        content="",
+        tool_calls=[_tool_call("call-1", "query")],
+        additional_kwargs={"reasoning_content": ""},
+        usage_metadata={
+            "input_tokens": 1, "output_tokens": 1, "total_tokens": 2,
+            "output_token_details": {"reasoning": 0},
+        },
+    )
+    model = DeepSeekThinkingChatModel(
+        model="deepseek-flash",
+        base_url="https://api.deepseek.com",
+        api_key="placeholder",
+        max_retries=0,
+    )
+    with pytest.raises(DeepSeekReasoningProtocolError) as raised:
+        model._get_request_payload([HumanMessage(content="check"), message])
+    assert raised.value.code == "deepseek_reasoning_content_missing"
 
 
 def test_official_non_streaming_parser_preserves_reasoning():

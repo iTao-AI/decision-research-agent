@@ -106,6 +106,11 @@ class TestTokenUsageCollector:
 
 
 class TestTokenPricing:
+    def test_deepseek_flash_estimate_uses_its_peak_uncached_rates(self):
+        cost = _calculate_cost("deepseek-flash", prompt_tokens=1000, completion_tokens=1000)
+
+        assert cost == pytest.approx(0.0015)
+
     def test_deepseek_v4_pro_cost_uses_default_pricing(self):
         """默认成本估算应覆盖当前 DeepSeek V4 Pro 模型名。"""
         cost = _calculate_cost("deepseek-v4-pro", prompt_tokens=1000, completion_tokens=1000)

@@ -32,7 +32,7 @@ from langchain_openai import ChatOpenAI
 from langsmith import tracing_context
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from agent.deepseek_chat_model import DeepSeekThinkingChatModel
+from agent.deepseek_chat_model import DEEPSEEK_FLASH_MODEL, DeepSeekThinkingChatModel
 
 
 _SKILL = "/skills/opportunity-diagnosis/SKILL.md"
@@ -382,6 +382,10 @@ class DiagnosisRunner:
         context.authorize()
         proposal = state.get("structured_response")
         if not isinstance(proposal, DiagnosisProposal):
+            last_reply = next((message for message in reversed(state["messages"])
+                               if isinstance(message, AIMessage)), None)
+            if last_reply is not None and last_reply.response_metadata.get("finish_reason") == "length":
+                raise DiagnosisFailure("diagnosis_output_limit")
             raise DiagnosisFailure("diagnosis_proposal_invalid")
         if any((item.material_id, item.anchor) not in context.visible_citations for item in proposal.citations):
             raise DiagnosisFailure("diagnosis_citation_unobserved")
@@ -457,6 +461,13 @@ def diagnosis_runner_from_environment(
         base, local = _configured_base(raw_base)
     except (ValueError, httpx.InvalidURL):
         raise DiagnosisFailure("diagnosis_configuration_invalid") from None
+
+    if urlsplit(base).hostname == "api.deepseek.com":
+        if name != DEEPSEEK_FLASH_MODEL:
+            raise DiagnosisFailure("diagnosis_deepseek_flash_required")
+        # Choose the DeepSeek adapter even when an OpenAI-compatible endpoint
+        # spelling was supplied, so thinking tool turns replay reasoning.
+        provider = "deepseek"
 
     key = (settings.get(prefix + "API_KEY") or "").strip()
     if not key and not local:

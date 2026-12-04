@@ -14,6 +14,7 @@ from langchain_core.outputs import ChatResult
 from langchain_core.runnables import Runnable
 
 from agent.deepseek_chat_model import (
+    DEEPSEEK_FLASH_MODEL,
     DeepSeekThinkingChatModel,
     canonical_deepseek_extra_body,
     deepseek_thinking_mode,
@@ -37,8 +38,7 @@ else:
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_LLM_MODEL = "deepseek-v4-pro"
-DEFAULT_LLM_FALLBACK_MODEL = "deepseek-v4-flash"
+DEFAULT_LLM_MODEL = DEEPSEEK_FLASH_MODEL
 DEFAULT_REASONING_EFFORT = "max"
 DEFAULT_THINKING_MODE = "enabled"
 DEFAULT_REQUEST_TIMEOUT_SECONDS = 120.0
@@ -46,6 +46,14 @@ DEFAULT_REQUEST_TIMEOUT_SECONDS = 120.0
 _DEEPSEEK_V4_PREFIX = "deepseek-v4-"
 _DEEPSEEK_V4_FAMILY = "deepseek-v4"
 _DEEPSEEK_PREFIX = "deepseek-"
+_DEEPSEEK_FLASH_NAMES = frozenset({
+    DEEPSEEK_FLASH_MODEL,
+    "deepseek-v4-flash",
+    "deepseek-v4-flash-vision-exp",
+})
+_DEEPSEEK_PRO_NAMES = frozenset({"deepseek-v4-pro", "deepseek-pro"})
+_DEEPSEEK_OFFICIAL_LEGACY_NAMES = _DEEPSEEK_PRO_NAMES | {"deepseek-chat", "deepseek-reasoner"}
+_DISABLED_FALLBACK_NAMES = _DEEPSEEK_PRO_NAMES | {"none", "off", "disabled", "false"}
 
 
 def _model_name(model: BaseChatModel) -> str:
@@ -337,21 +345,46 @@ def _env_value(name: str) -> str | None:
     return stripped or None
 
 
+def _model_api_base(model_name: str) -> str | None:
+    openai_base = _env_value("OPENAI_BASE_URL")
+    if _is_deepseek_model(model_name):
+        return _env_value("DEEPSEEK_API_BASE") or openai_base
+    return openai_base
+
+
+def _canonical_model_name(model_name: str) -> str:
+    name = model_name.lower()
+    if name in _DEEPSEEK_FLASH_NAMES:
+        return DEEPSEEK_FLASH_MODEL
+
+    base_url = _model_api_base(model_name)
+    official_endpoint = (
+        httpx.URL(base_url).host == "api.deepseek.com"
+        if base_url else _is_deepseek_model(model_name)
+    )
+    if not official_endpoint:
+        return model_name
+    if name in _DEEPSEEK_OFFICIAL_LEGACY_NAMES:
+        return DEEPSEEK_FLASH_MODEL
+    raise ValueError("official_deepseek_requires_flash")
+
+
 def _primary_model_name() -> str:
-    return _env_value("LLM_MODEL") or _env_value("LLM_QWEN_MAX") or DEFAULT_LLM_MODEL
+    return _canonical_model_name(
+        _env_value("LLM_MODEL") or _env_value("LLM_QWEN_MAX") or DEFAULT_LLM_MODEL
+    )
 
 
 def _fallback_model_name(primary_model: str) -> str | None:
-    fallback = _env_value("LLM_FALLBACK_MODEL") or DEFAULT_LLM_FALLBACK_MODEL
-    if fallback.lower() in {"none", "off", "disabled", "false"}:
+    configured = _env_value("LLM_FALLBACK_MODEL")
+    if configured is None or configured.lower() in _DISABLED_FALLBACK_NAMES:
         return None
-    if fallback == primary_model:
-        return None
-    return fallback
+    fallback = _canonical_model_name(configured)
+    return None if fallback == primary_model else fallback
 
 
-def _is_deepseek_v4_model(model_name: str) -> bool:
-    return model_name.startswith(_DEEPSEEK_V4_PREFIX)
+def _is_deepseek_dual_mode_model(model_name: str) -> bool:
+    return model_name == DEEPSEEK_FLASH_MODEL or model_name.startswith(_DEEPSEEK_V4_PREFIX)
 
 
 def _is_deepseek_model(model_name: str) -> bool:
@@ -370,7 +403,7 @@ def _reasoning_effort(model_name: str) -> str | None:
     configured = _env_value("LLM_REASONING_EFFORT")
     if configured is not None:
         return configured
-    if _is_deepseek_v4_model(model_name):
+    if _is_deepseek_dual_mode_model(model_name):
         return DEFAULT_REASONING_EFFORT
     return None
 
@@ -379,7 +412,7 @@ def _thinking_mode(model_name: str) -> str | None:
     configured = _env_value("LLM_THINKING_MODE")
     if configured is not None:
         return configured
-    if _is_deepseek_v4_model(model_name):
+    if _is_deepseek_dual_mode_model(model_name):
         return DEFAULT_THINKING_MODE
     return None
 
@@ -427,24 +460,24 @@ def _model_kwargs(
         kwargs["http_async_client"] = httpx.AsyncClient(trust_env=False)
 
     if _is_deepseek_model(model_name):
+        if model_name == DEEPSEEK_FLASH_MODEL:
+            # langchain-deepseek 1.1.0 predates this alias. Deep Agents uses
+            # the input limit to size its summarization window.
+            kwargs["profile"] = {"max_input_tokens": 1_000_000, "tool_calling": True}
         thinking_mode = _configured_thinking_mode(model_name)
         kwargs["timeout"] = DEFAULT_REQUEST_TIMEOUT_SECONDS
         kwargs["extra_body"] = {
             "thinking": {"type": thinking_mode}
         }
-        base_url = (
-            _env_value("DEEPSEEK_API_BASE")
-            or _env_value("OPENAI_BASE_URL")
-        )
         api_key = (
             _env_value("DEEPSEEK_API_KEY")
             or _env_value("OPENAI_API_KEY")
         )
     else:
         kwargs["model_provider"] = "openai"
-        base_url = _env_value("OPENAI_BASE_URL")
         api_key = _env_value("OPENAI_API_KEY")
 
+    base_url = _model_api_base(model_name)
     if base_url:
         kwargs["base_url"] = base_url
 

@@ -1,14 +1,13 @@
 # Decision Research Agent Documentation
 
-Decision Research Agent is a backend-and-CLI research service with a separately
-built Agent Research Operations Console. LangChain is the Agent Framework, DeepAgents is the
-research harness, LangGraph is the durable workflow runtime, LangSmith is
-privacy-first tracing/evaluation, and the application database is business
-authority.
+Use Fieldwork after a site investigation to trace a business diagnosis back to
+the original evidence and save a human-edited recommendation. The research
+service supplies source-backed public findings through its console, API and
+first-party Tool Client.
 
-Use the repository README for a 30-second overview, the Architecture Deep Dive
-for 3-minute technical depth, and the Demo Console or public project showcase for fast
-external evaluation of the public contract surface.
+- [Start a local Opportunity Diagnosis](operations/fieldwork-local.md#start-an-opportunity-diagnosis)
+- [Try the bundled case and materials](../examples/fieldwork/diagnosis-demo/README.md)
+- [Understand diagnosis, evidence, and authority](architecture.md#opportunity-diagnosis)
 
 ## Tutorial
 
@@ -17,9 +16,10 @@ external evaluation of the public contract surface.
 
 ## How-to And Operations
 
-- [Run Fieldwork locally](operations/fieldwork-local.md) — start the bundled
-  credential-free replay, compare source quotations and decisions across
-  versions, and connect a separate public Research service.
+- [Run Fieldwork locally](operations/fieldwork-local.md) — import your
+  records, read sources, and save a diagnosis draft without credentials.
+  Optionally configure MKE PDF readback, private model proposals, and a separate
+  public Research service. The guide also preserves the Northstar replay.
 - [After-sales walkthrough](operations/fieldwork-after-sales.md) — read the
   synthetic work order and customer reply with an installed MKE CLI, recover
   a task from the local test table, and confirm its feedback.
@@ -151,6 +151,8 @@ The v0.1.9 tagged Release, archive, release note and changelog identities
 are retained in its
 [historical publication record](superpowers/plans/2026-09-01-v0-1-9-bounded-release-implementation-plan.md).
 
+- [v0.2.1 Release Notes](releases/v0.2.1.md) — post-investigation diagnosis,
+  source review, human working drafts and isolated public research.
 - [v0.2.0 Release Notes](releases/v0.2.0.md) — local Fieldwork, after-sales
   review and task feedback, supplemental research, and source reproduction.
 - [v0.1.9 Release Notes](releases/v0.1.9.md) — historical stable Console

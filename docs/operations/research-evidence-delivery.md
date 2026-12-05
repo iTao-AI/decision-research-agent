@@ -194,10 +194,10 @@ and [Architecture](../architecture.md) remain the authority navigation.
 
 No paid call is performed or authorized by this local proof. The following is a
 concrete proposal requiring separate authorization and satisfied prerequisites.
-Use `generic-evidence-report@1`, the repository's configured baseline DeepSeek
-`deepseek-v4-pro` primary and `deepseek-v4-flash` fallback. These names are verified
-from `agent/llm.py` and `.env.example`; they are not a claim about current external
-pricing, provider availability or newest models.
+Use `generic-evidence-report@1` with `LLM_MODEL=deepseek-flash`,
+`LLM_FALLBACK_MODEL=disabled`, and the official DeepSeek endpoint
+`https://api.deepseek.com`. Confirm the live model mapping and availability
+before the gate. [DeepSeek Models and Pricing](https://api-docs.deepseek.com/quick_start/pricing/)
 
 Proposed question set: run A accepts `q1: Which backend stores DeepAgents virtual
 workspace files?` and `q2: Which LangGraph documentation explains checkpoint
@@ -208,12 +208,12 @@ application-owned research delivery authority?`. Use only the named
 `langchain-ai/langgraph` repository paths. No database, knowledge-base, uploads
 or arbitrary URL intake is part of this proposed observation.
 
-Aggregate stop ceilings across both runs, retries and fallback attempts: **2
+Aggregate stop ceilings across both runs and retries: **2
 research runs, 24 model request attempts, 8 search request attempts, 100000 input
 tokens, 12000 output tokens, 12 minutes elapsed time and US$5 total provider plus
 search spend**, whichever is reached first. Failure to obtain trustworthy usage
 or cost accounting stops further calls. Retrying beyond this plan needs new
-authorization; a fallback attempt consumes the same aggregate limits.
+authorization. The ceilings include every transport retry.
 
 Prerequisites: confirm provider/model availability and current model/search
 prices from official sources; obtain explicit authorization for the exact

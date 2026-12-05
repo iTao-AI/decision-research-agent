@@ -219,8 +219,8 @@ def test_environment_template_is_safe_and_non_operational() -> None:
         )
     } == {
         "OPENAI_BASE_URL": "https://api.deepseek.com",
-        "LLM_MODEL": "deepseek-v4-pro",
-        "LLM_FALLBACK_MODEL": "deepseek-v4-flash",
+        "LLM_MODEL": "deepseek-flash",
+        "LLM_FALLBACK_MODEL": "disabled",
         "LLM_REASONING_EFFORT": "max",
         "LLM_THINKING_MODE": "enabled",
         "MYSQL_HOST": "localhost",

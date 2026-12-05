@@ -655,6 +655,7 @@ export default function Fieldwork() {
           <WorkspaceNavigation active="fieldwork" />
         </div>
         <div className="fw-top-end">
+          <a className="fd-demo-entry" href="/fieldwork/diagnosis">进入业务诊断</a>
           <strong className="fw-top-page">{pages[page]}</strong>
           <span className="fw-case-label">模拟客户案例</span>
           {project && <Badge tone="green">{modes[project.mode]}</Badge>}

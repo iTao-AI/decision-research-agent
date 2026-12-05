@@ -19,6 +19,14 @@ from agent.deepseek_chat_model import (
     deepseek_thinking_mode,
     resolve_deepseek_thinking_mode,
 )
+from agent.model_routing import (
+    DEEPSEEK_FLASH_MODEL,
+    ModelRoute,
+    environment_value,
+    is_deepseek_model as _is_deepseek_model,
+    resolve_fallback_route,
+    resolve_model_route,
+)
 from agent.provider_observability import (
     PROVIDER_PROTOCOL,
     emit_fallback_activated,
@@ -30,22 +38,18 @@ from agent.research_deployment import (
     validate_public_research_environment,
 )
 
-if PUBLIC_RESEARCH_ENABLED:
-    validate_public_research_environment(os.environ)
-else:
+if not PUBLIC_RESEARCH_ENABLED:
     load_dotenv(find_dotenv())
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_LLM_MODEL = "deepseek-v4-pro"
-DEFAULT_LLM_FALLBACK_MODEL = "deepseek-v4-flash"
+DEFAULT_LLM_MODEL = DEEPSEEK_FLASH_MODEL
 DEFAULT_REASONING_EFFORT = "max"
 DEFAULT_THINKING_MODE = "enabled"
 DEFAULT_REQUEST_TIMEOUT_SECONDS = 120.0
 
 _DEEPSEEK_V4_PREFIX = "deepseek-v4-"
 _DEEPSEEK_V4_FAMILY = "deepseek-v4"
-_DEEPSEEK_PREFIX = "deepseek-"
 
 
 def _model_name(model: BaseChatModel) -> str:
@@ -330,32 +334,11 @@ class FallbackChatModel(BaseChatModel):
 
 
 def _env_value(name: str) -> str | None:
-    value = os.getenv(name)
-    if value is None:
-        return None
-    stripped = value.strip()
-    return stripped or None
+    return environment_value(os.environ, name)
 
 
-def _primary_model_name() -> str:
-    return _env_value("LLM_MODEL") or _env_value("LLM_QWEN_MAX") or DEFAULT_LLM_MODEL
-
-
-def _fallback_model_name(primary_model: str) -> str | None:
-    fallback = _env_value("LLM_FALLBACK_MODEL") or DEFAULT_LLM_FALLBACK_MODEL
-    if fallback.lower() in {"none", "off", "disabled", "false"}:
-        return None
-    if fallback == primary_model:
-        return None
-    return fallback
-
-
-def _is_deepseek_v4_model(model_name: str) -> bool:
-    return model_name.startswith(_DEEPSEEK_V4_PREFIX)
-
-
-def _is_deepseek_model(model_name: str) -> bool:
-    return model_name.lower().startswith(_DEEPSEEK_PREFIX)
+def _is_deepseek_dual_mode_model(model_name: str) -> bool:
+    return model_name == DEEPSEEK_FLASH_MODEL or model_name.startswith(_DEEPSEEK_V4_PREFIX)
 
 
 def _provider_family(model: BaseChatModel) -> str:
@@ -370,7 +353,7 @@ def _reasoning_effort(model_name: str) -> str | None:
     configured = _env_value("LLM_REASONING_EFFORT")
     if configured is not None:
         return configured
-    if _is_deepseek_v4_model(model_name):
+    if _is_deepseek_dual_mode_model(model_name):
         return DEFAULT_REASONING_EFFORT
     return None
 
@@ -379,7 +362,7 @@ def _thinking_mode(model_name: str) -> str | None:
     configured = _env_value("LLM_THINKING_MODE")
     if configured is not None:
         return configured
-    if _is_deepseek_v4_model(model_name):
+    if _is_deepseek_dual_mode_model(model_name):
         return DEFAULT_THINKING_MODE
     return None
 
@@ -415,9 +398,10 @@ def _deepseek_observability(
 
 
 def _model_kwargs(
-    model_name: str,
+    route: ModelRoute,
     callbacks: list[BaseCallbackHandler] | None = None,
 ) -> dict[str, Any]:
+    model_name = route.model_name
     kwargs: dict[str, Any] = {
         "model": model_name,
         "callbacks": callbacks or [],
@@ -426,30 +410,22 @@ def _model_kwargs(
         kwargs["http_client"] = httpx.Client(trust_env=False)
         kwargs["http_async_client"] = httpx.AsyncClient(trust_env=False)
 
-    if _is_deepseek_model(model_name):
+    if route.use_deepseek:
+        if model_name == DEEPSEEK_FLASH_MODEL:
+            # langchain-deepseek 1.1.0 predates this alias. Deep Agents uses
+            # the input limit to size its summarization window.
+            kwargs["profile"] = {"max_input_tokens": 1_000_000, "tool_calling": True}
         thinking_mode = _configured_thinking_mode(model_name)
         kwargs["timeout"] = DEFAULT_REQUEST_TIMEOUT_SECONDS
         kwargs["extra_body"] = {
             "thinking": {"type": thinking_mode}
         }
-        base_url = (
-            _env_value("DEEPSEEK_API_BASE")
-            or _env_value("OPENAI_BASE_URL")
-        )
-        api_key = (
-            _env_value("DEEPSEEK_API_KEY")
-            or _env_value("OPENAI_API_KEY")
-        )
     else:
         kwargs["model_provider"] = "openai"
-        base_url = _env_value("OPENAI_BASE_URL")
-        api_key = _env_value("OPENAI_API_KEY")
-
-    if base_url:
-        kwargs["base_url"] = base_url
-
-    if api_key:
-        kwargs["api_key"] = api_key
+    if route.base_url:
+        kwargs["base_url"] = route.base_url
+    if route.api_key:
+        kwargs["api_key"] = route.api_key
 
     reasoning_effort = _reasoning_effort(model_name)
     if (
@@ -459,7 +435,7 @@ def _model_kwargs(
     ):
         kwargs["reasoning_effort"] = reasoning_effort
 
-    if not _is_deepseek_model(model_name):
+    if not route.use_deepseek:
         thinking_mode = _thinking_mode(model_name)
         if (
             thinking_mode
@@ -474,13 +450,13 @@ def _model_kwargs(
 
 
 def _create_leaf_model(
-    model_name: str,
+    route: ModelRoute,
     model_role: str,
     callbacks: list[BaseCallbackHandler] | None = None,
 ) -> BaseChatModel:
-    kwargs = _model_kwargs(model_name, callbacks)
-    if _is_deepseek_model(model_name):
-        thinking_mode = _configured_thinking_mode(model_name)
+    kwargs = _model_kwargs(route, callbacks)
+    if route.use_deepseek:
+        thinking_mode = _configured_thinking_mode(route.model_name)
         kwargs.update(
             _deepseek_observability(
                 model_role=model_role,
@@ -500,20 +476,30 @@ def _create_leaf_model(
 
 def create_llm_model(callbacks: list[BaseCallbackHandler] | None = None):
     """Create and return an LLM model with optional callbacks."""
-    primary_model = _primary_model_name()
-    fallback_model = _fallback_model_name(primary_model)
-    primary_role = "primary" if fallback_model else "single"
+    environ = os.environ.copy()
+    if PUBLIC_RESEARCH_ENABLED:
+        primary_route = validate_public_research_environment(environ)
+        fallback_route = None
+    else:
+        primary_route = resolve_model_route(
+            environment_value(environ, "LLM_MODEL")
+            or environment_value(environ, "LLM_QWEN_MAX")
+            or DEFAULT_LLM_MODEL,
+            environ,
+        )
+        fallback_route = resolve_fallback_route(primary_route, environ)
+    primary_role = "primary" if fallback_route else "single"
     primary_observability = (
         _deepseek_observability(
             model_role=primary_role,
-            thinking_mode=_configured_thinking_mode(primary_model),
+            thinking_mode=_configured_thinking_mode(primary_route.model_name),
         )
-        if _is_deepseek_model(primary_model)
+        if primary_route.use_deepseek
         else {}
     )
     model = CapabilityAwareChatModel(
         wrapped=_create_leaf_model(
-            primary_model,
+            primary_route,
             primary_role,
             callbacks,
         ),
@@ -522,18 +508,18 @@ def create_llm_model(callbacks: list[BaseCallbackHandler] | None = None):
         **primary_observability,
     )
 
-    if fallback_model and hasattr(model, "with_fallbacks"):
+    if fallback_route and hasattr(model, "with_fallbacks"):
         fallback_observability = (
             _deepseek_observability(
                 model_role="fallback",
-                thinking_mode=_configured_thinking_mode(fallback_model),
+                thinking_mode=_configured_thinking_mode(fallback_route.model_name),
             )
-            if _is_deepseek_model(fallback_model)
+            if fallback_route.use_deepseek
             else {}
         )
         fallback = CapabilityAwareChatModel(
             wrapped=_create_leaf_model(
-                fallback_model,
+                fallback_route,
                 "fallback",
                 callbacks,
             ),

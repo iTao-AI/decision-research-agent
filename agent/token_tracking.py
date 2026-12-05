@@ -12,6 +12,9 @@ from langchain_core.callbacks.base import BaseCallbackHandler
 DEFAULT_PRICING = {
     "qwen-max": {"prompt": 0.04, "completion": 0.12},
     "deepseek-chat": {"prompt": 0.001, "completion": 0.002},
+    # Official peak, uncached USD estimate. Actual billing can include cache
+    # hits and off-peak rates. https://api-docs.deepseek.com/quick_start/pricing/
+    "deepseek-flash": {"prompt": 0.0003, "completion": 0.0012},
     "deepseek-v4-flash": {"prompt": 0.00014, "completion": 0.00028},
     "deepseek-v4-pro": {"prompt": 0.000435, "completion": 0.00087},
 }

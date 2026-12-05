@@ -1,6 +1,7 @@
 """Run-scoped persistence for the evidence-governed research API."""
 from __future__ import annotations
 
+from contextlib import closing
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -747,6 +748,61 @@ def create_run(
         conn.close()
 
 
+def _check_run_creation_ledger(connection: sqlite3.Connection) -> None:
+    marker = connection.execute(
+        "SELECT checksum FROM schema_migrations WHERE version = ?",
+        (RUN_CREATE_IDEMPOTENCY_MIGRATION_VERSION,),
+    ).fetchone()
+    if marker is None or marker["checksum"] != RUN_CREATE_IDEMPOTENCY_MIGRATION_CHECKSUM:
+        raise RunCreationConflict("run_idempotency_unavailable")
+
+
+def _replayed_run_acceptance(connection: sqlite3.Connection, run_id: str) -> RunCreationAcceptance:
+    identity = connection.execute(
+        """
+        SELECT run.run_id, run.thread_id, segment.segment_id
+        FROM research_runs_v2 AS run
+        JOIN run_segments AS segment
+          ON segment.run_id = run.run_id
+         AND segment.sequence = 0
+         AND segment.kind = 'initial'
+        WHERE run.run_id = ?
+        """,
+        (run_id,),
+    ).fetchone()
+    if identity is None:
+        raise RunCreationConflict("run_idempotency_unavailable")
+    return RunCreationAcceptance(**dict(identity), idempotent_replay=True)
+
+
+def get_run_creation_receipt(
+    *, idempotency_key: str, db_path: str | None = None,
+) -> RunCreationAcceptance | None:
+    """Read an accepted creation from the existing ledger without initializing or writing it."""
+    key_hash = idempotency_key_hash(idempotency_key)
+    uri = Path(sqlite_db_path(db_path)).as_uri() + "?mode=ro"
+    try:
+        with closing(sqlite3.connect(uri, uri=True)) as connection:
+            connection.row_factory = sqlite3.Row
+            connection.execute("BEGIN")
+            _check_run_creation_ledger(connection)
+            existing = connection.execute(
+                """
+                SELECT request_schema_version, run_id
+                FROM run_create_idempotency_v1
+                WHERE key_hash = ?
+                """,
+                (key_hash,),
+            ).fetchone()
+            if existing is None:
+                return None
+            if existing["request_schema_version"] != RUN_CREATE_REQUEST_SCHEMA_VERSION:
+                raise RunCreationConflict("run_idempotency_unavailable")
+            return _replayed_run_acceptance(connection, existing["run_id"])
+    except sqlite3.Error as exc:
+        raise RunCreationConflict("run_idempotency_unavailable") from exc
+
+
 def create_or_replay_run(
     *,
     idempotency_key: str,
@@ -771,15 +827,7 @@ def create_or_replay_run(
         connection = _connect(db_path)
         with connection:
             connection.execute("BEGIN IMMEDIATE")
-            marker = connection.execute(
-                "SELECT checksum FROM schema_migrations WHERE version = ?",
-                (RUN_CREATE_IDEMPOTENCY_MIGRATION_VERSION,),
-            ).fetchone()
-            if (
-                marker is None
-                or marker["checksum"] != RUN_CREATE_IDEMPOTENCY_MIGRATION_CHECKSUM
-            ):
-                raise RunCreationConflict("run_idempotency_unavailable")
+            _check_run_creation_ledger(connection)
             existing = connection.execute(
                 """
                 SELECT request_schema_version, request_hash, run_id
@@ -795,26 +843,7 @@ def create_or_replay_run(
                     or existing["request_hash"] != request_hash
                 ):
                     raise RunCreationConflict("run_idempotency_conflict")
-                identity = connection.execute(
-                    """
-                    SELECT run.run_id, run.thread_id, segment.segment_id
-                    FROM research_runs_v2 AS run
-                    JOIN run_segments AS segment
-                      ON segment.run_id = run.run_id
-                     AND segment.sequence = 0
-                     AND segment.kind = 'initial'
-                    WHERE run.run_id = ?
-                    """,
-                    (existing["run_id"],),
-                ).fetchone()
-                if identity is None:
-                    raise RunCreationConflict("run_idempotency_unavailable")
-                return RunCreationAcceptance(
-                    run_id=identity["run_id"],
-                    thread_id=identity["thread_id"],
-                    segment_id=identity["segment_id"],
-                    idempotent_replay=True,
-                )
+                return _replayed_run_acceptance(connection, existing["run_id"])
 
             now = _now()
             created = _insert_run_identity(

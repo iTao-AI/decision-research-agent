@@ -75,7 +75,7 @@ class ResearchAPI:
     def __init__(self, origin):
         self.origin = _origin(origin)
 
-    def request(self, path, *, store=None, request=None, key=None):
+    def request(self, path, *, store=None, request=None, key=None, raise_on_error=False):
         headers = {"Accept": "application/json", "Accept-Encoding": "identity"}
         if store:
             headers[_STORE_HEADER] = store
@@ -85,7 +85,11 @@ class ResearchAPI:
             with httpx.Client(trust_env=False, follow_redirects=False, timeout=3.0) as client:
                 method = "POST" if request is not None else "GET"
                 with client.stream(method, self.origin + path, headers=headers, json=request) as response:
+                    if response.status_code == 404:
+                        return None
                     if response.status_code not in {200, 409} or response.headers.get("content-encoding", "identity") != "identity":
+                        if raise_on_error:
+                            raise ResearchUnavailable
                         return None
                     body = bytearray()
                     for chunk in response.iter_raw(chunk_size=64 * 1024):
@@ -97,6 +101,8 @@ class ResearchAPI:
                         detail = data.get("detail")
                         if isinstance(detail, dict) and detail.get("code") == "research_store_mismatch":
                             raise ResearchStoreChanged
+                        if raise_on_error:
+                            raise ResearchUnavailable
                         return None
                     return data
         except (httpx.HTTPError, ValueError, RecursionError):

@@ -398,7 +398,7 @@ def test_deepseek_provider_protocol_documentation_matches_runtime():
     assert "OPENAI_BASE_URL" in reference
     assert "official LangChain DeepSeek integration" in reference
     assert "reasoning_content" in reference
-    assert "provider protocol state" in reference
+    assert "provider protocol state" in reference.lower()
     assert "not Evidence" in reference
     assert "does not prove a live provider result" in reference
     assert "## Optional LangSmith Diagnostics" in reference
@@ -415,7 +415,9 @@ def test_deepseek_provider_protocol_documentation_matches_runtime():
     assert "`enabled` or `disabled`" in reference
     assert "省略 `tool_choice`" in reference
     assert "`timeout=120`" in reference
-    assert "# LLM_QWEN_MAX=deepseek-v4-pro" in env_example
+    assert "LLM_MODEL=deepseek-flash" in env_example
+    assert "LLM_FALLBACK_MODEL=disabled" in env_example
+    assert "# LLM_QWEN_MAX=deepseek-flash" in env_example
     assert "# LLM_QWEN_MAX=deepseek-chat" not in env_example
     assert "`deepseek-chat`" in reference
     assert "`deepseek-reasoner`" in reference

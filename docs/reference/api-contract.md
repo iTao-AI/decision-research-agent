@@ -20,7 +20,70 @@ restarts. The deployment only offers the `generic` and
 `generic-evidence-report` profiles. See the
 [local Fieldwork guide](../operations/fieldwork-local.md) for deployment setup.
 
+## Loopback Fieldwork opportunity diagnosis
+
+The separately launched local Fieldwork service hosts these routes under
+`/api/fieldwork/diagnosis`. Responses containing project data use
+`Cache-Control: no-store`. State-changing browser requests require the
+local origin. See the [operator workflow](../operations/fieldwork-local.md#start-an-opportunity-diagnosis).
+
+- `GET /projects` lists project IDs and titles with the configured diagnosis
+  and public Research destinations. `POST /projects` creates an empty project
+  and its initial working draft. `GET /projects/{project}` reads current
+  materials, draft, proposals, and run status. Each proposal's
+  `draft_revision` identifies the saved draft at diagnosis start.
+  `draft_in_model_context` records whether that version's authorized text was
+  included in the model input.
+- `POST /projects/{project}/materials` accepts a title, `text` or `csv` kind,
+  and UTF-8 text in JSON. To create a replacement, include `replaces` with the
+  current material ID. The PDF route `POST /projects/{project}/pdf` accepts
+  `application/pdf`, a title, and `authorized=true` for local MKE processing.
+- `PUT /projects/{project}/materials/{material}/grant` binds the exact version
+  to a destination with `allowed: true` or withdraws processing with
+  `allowed: false`. Use `GET /projects/{project}/materials/{material}/source?anchor=…`
+  to reread a passage, PDF page, CSV row, or calculation in that version.
+- `PUT /projects/{project}/draft` accepts the last read `revision`, new
+  `text`, and optional `proposal_ids` and `source_material_ids` for incorporated
+  proposal text. Workbench reads include the linked proposal and exact
+  evidence anchors. `GET /projects/{project}/drafts` lists prior revisions,
+  and `GET /projects/{project}/drafts/{revision}` opens their text and basis.
+  A stale revision returns `409`. Draft processing grants
+  use `PUT /projects/{project}/draft/grant` with the current revision,
+  explicit destination and `allowed`. Withdrawal covers prior draft grants
+  for that project. A content-changing save creates a fresh revision.
+- `POST /projects/{project}/runs` accepts a caller key, question and configured
+  destination. It returns the run receipt with HTTP `202`. Reuse the same
+  key and unchanged intent for readback. An explicit new key starts a new run.
+  Poll the project for `running`, `ready`, `failed`, `cancelled` or
+  `interrupted`. `POST /projects/{project}/runs/{run}/cancel` fences any later
+  result for a running attempt.
+- `POST /projects/{project}/research` accepts a caller key, draft revision,
+  exact public question, Research destination, and `confirmed: true`.
+  Repeating the same key and frozen intent reads the existing receipt.
+  `GET /projects/{project}/research` and
+  `GET /projects/{project}/research/{research}` read association and native
+  result status. `POST /projects/{project}/research/{research}/retry` first
+  looks up an uncertain submission by its original store and native create key
+  without sending the question. Fieldwork checks the original run and scope
+  before associating it. A missing receipt or a legacy service can use the
+  original keyed create only on explicit retry and after checking the question
+  against current private project data.
+
 ## Run Execution
+
+### GET /api/runs/creation/receipt
+
+Read the immutable acceptance for a previously created run in an isolated
+public Research deployment. Send the original `Idempotency-Key` and matching
+`X-DRA-Research-Store` headers with no body. The route is subject to the usual
+runtime access policy. HTTP 200 returns the original `run_id`, `thread_id`,
+and initial `segment_id` with `status: started` and
+`idempotent_replay: true`. The response has `Cache-Control: no-store`.
+
+An unknown key returns HTTP 404. An invalid or missing key returns 422.
+A supplied mismatched store returns 409. The lookup does not dispatch or
+wake research work. Use the run status and findings endpoints to check
+progress and read the result.
 
 ### POST /api/runs
 

@@ -1,5 +1,7 @@
 # Release Evidence
 
+[Opportunity diagnosis verification](fieldwork-diagnosis-release.md) covers cross-version readback, manual draft recovery and the scope of the live-model comparison.
+
 This directory contains several evidence lifecycles. A tracked file is not
 automatically a current release gate, an independent verification, or a live
 observation; the section and the artifact's own limits define its role.

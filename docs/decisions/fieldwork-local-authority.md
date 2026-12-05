@@ -121,3 +121,48 @@ has no external write authority and cannot confirm progress or advance the
 project. An operator may also record a question and responsible role on the
 current action while research is absent or unavailable. That local follow-up
 uses the same revision fence and can coexist with an evidence-backed judgment.
+
+## Opportunity diagnosis from project records
+
+A new local diagnosis project starts with a blank, human-owned working draft.
+It does not depend on the Northstar case, a work order, or an adopted snapshot.
+SQLite owns material versions, model grants, diagnostic intents and results,
+and draft revisions. An operator can use text and CSV without a model or MKE.
+A supported text-layer PDF enters a project-specific MKE publication only
+after the operator confirms local processing. An exact local reread resolves
+the selected material version, publication, and page. CSV rows and calculations
+are read from the selected immutable version. A source binding verifies the
+origin and reproduction of the returned content. Business interpretation
+and any formal decision remain with the operator.
+
+A diagnosis uses a dedicated compiled DeepAgents graph with native Skills,
+tool dispatch, call limits and schema submission. The release-owned Skill is
+loaded into an in-memory StateBackend. Model-visible tools open approved
+passages and rows or compute a bounded column summary. Default delegation
+and summarization are disabled for this profile. A production model route
+uses a single configured destination, no fallback, no client retries, and
+no traces containing private input. The application checks phase and grants
+before model calls, before transport dispatch, when the transport pulls the
+request body, and at result commit. Local source
+reads remain available independently of grants for model processing. A
+revoked grant cancels pending work and fences later sends and result publication. The transport can
+have already sent a request when the operator withdraws permission.
+
+A model-run key is bound to one question and destination. Startup marks
+unfinished private runs interrupted and leaves a new explicit submission to
+the operator. Graph checkpoints carry no workbench authority. A proposal
+identifies its source snapshot and the human draft version at launch. The
+human can keep, combine and rewrite selected text using an optimistic
+revision check. A newly saved revision requires its own grant for model use.
+Dependencies of accepted proposal excerpts follow the working draft when
+saved. A withdrawal also fences any draft grant that depends on that
+material. A prior proposal is eligible as model context only while its
+source and draft grants still match.
+
+From any diagnosis draft revision, the operator can confirm an exact public
+question for the isolated Research deployment. The workbench submits the
+confirmed question and a fixed report language. It binds the keyed intent
+to the isolated store before sending and checks native run and artifact
+identity on readback. No project materials or draft bodies accompany the
+request. Applicability and any selected findings can be edited and saved
+locally with the draft. Research results have no formal write authority.

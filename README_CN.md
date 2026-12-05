@@ -2,19 +2,35 @@
 
 # Decision Research Agent
 
-Decision Research Agent 把开放研究问题整理成带来源依据的研究报告。调用方可以通过 CLI 或 API 发起任务、观察进度，并取回后端确认可交付的报告。本地网页 `/` 打开空白研究草稿，可在同一页提问、看进度和读报告。
+Decision Research Agent 帮团队在现场调查后决定下一步要验证什么。把访谈纪要、观察记录或样本表带进项目，核对原句和数字，比较流程改动与可行的 AI 方案，把判断保存为下次沟通可用的工作稿。项目负责人编辑稿件并决定正式业务安排。
 
-离线示例报告从客服团队的一项试点决策展开：先试用内部知识助手，还是让 Agent 自动处理退款？页面展示推荐、方案比较、每条结论对应的支持资料，以及可阅读的完整报告。
+可以先看[只读导览](https://itao-ai.github.io/decision-research-agent/)，或按[示例和材料](examples/fieldwork/diagnosis-demo/README.md)走一遍。示例用虚构工坊的四条归还记录，把缺失的排队观测变成下一班可以执行的测量计划。导入自己的资料时，使用本地工作台。
 
-确定性的 Static Demo 只使用内置合成资料，不需要 API key，也不代表真实客户试点或实际成效。真实研究任务可通过 CLI 或 API 发起。
+![业务诊断与机会评估工作台，展示已导入的材料与已保存的工作稿](docs/assets/diagnosis/workspace.png)
+
+## 本地试用业务诊断与机会评估
+
+需要 Python 3.11 和 Node.js 22.22.2 或更高的 22.x 版本，或 24.15.0 或更高的 24.x 版本。进入发布源码或仓库根目录后运行：
+
+```sh
+python3.11 -m venv .venv
+. .venv/bin/activate
+python -m pip install --no-deps --requirement constraints.txt
+npm --prefix frontend ci
+npm --prefix frontend run build
+PYTHON_DOTENV_DISABLED=1 python -m fieldwork.web \
+  --root output/fieldwork-diagnosis --port 7226
+```
+
+1. 打开[业务诊断工作台](http://127.0.0.1:7226/fieldwork/diagnosis)，新建项目，导入示例纪要和 CSV，或使用自己的资料。
+2. 点击 **回读来源** 核对段落或表格行。在 **我的工作稿** 写下或编辑建议，保存并复制。用同一状态目录重启，可接着查看已保存的工作稿和材料历史。
+3. 处理 PDF 时安装兼容 MKE CLI，并确认允许本地读取文本层。需要模型建议时，配置一个明确的目的地并授权可用版本。需要找公开方法时，配置独立的原生 Research 服务，并确认实际发送的问题。[PDF、模型和 Research 配置](docs/operations/fieldwork-local.md)
+
+完成上述本地流程不需要凭据。安装依赖需要访问软件包仓库。模型建议与公开研究按需单独配置。[诊断、证据和工作稿的边界](docs/architecture.md#opportunity-diagnosis)
 
 ## Fieldwork 项目工作台
 
-用北辰装备的合成售后试点体验 PDF 取证、建议和原句核对、人工确认及按版本交付。可以直接运行无需凭据的内置回放，也可用已安装的 MKE CLI 实读工单和回函，再用本地模拟表练习任务登记和反馈。
-
-从已确认的售后行动还可以打开补充研究草稿，核对问题后发送给独立的 Research 服务。返回事项后，可打开带原生引文的研究发现、核对项目事实，并记录自己的适用判断。
-
-![Fieldwork 项目现场，虚构试点已确认 V2](docs/assets/fieldwork/overview.jpg)
+原有 `/fieldwork` 用北辰装备的合成售后试点演示 PDF 取证、变更评审、人工确认和按版本交付。也可用已安装的 MKE CLI 和本地模拟表走查售后案例。原有 `/` 研究工作区可继续发起开放研究，原生结果也可通过 CLI 和 API 获取。
 
 - [启动无需凭据的 Fieldwork 回放](docs/operations/fieldwork-local.md#start-the-credential-free-replay)
 - [使用已安装的 MKE 和本地模拟表走查售后案例](docs/operations/fieldwork-after-sales.md)
@@ -52,12 +68,13 @@ npm run dev -- --host 127.0.0.1
 
 ## 版本发布
 
-v0.2.0 源码包含本地 Fieldwork 工作台、售后走查和补充研究。
-变更范围与复跑方式见 [v0.2.0 发布说明](docs/releases/v0.2.0.md)。
-已发布的稳定版本及其源码可从 GitHub 获取。
+v0.2.1 源码新增面向现场调查后的业务诊断与机会评估工作台。
+变更范围与复跑方式见 [v0.2.1 发布说明](docs/releases/v0.2.1.md)。
+已发布的稳定版本及源码可从 GitHub 获取。
 [最新稳定版本](https://github.com/iTao-AI/decision-research-agent/releases/latest)
 
-上一版本的标签及发布记录可在 GitHub 查阅。
+v0.2.0 源码引入了原有 Fieldwork 流程。
+[v0.2.0 发布说明](docs/releases/v0.2.0.md) ·
 [v0.1.9 历史版本](https://github.com/iTao-AI/decision-research-agent/releases/tag/v0.1.9)
 
 ## Research Delivery Flow
@@ -485,6 +502,7 @@ business acceptance、provider billing、exactly-once、production readiness
 - [Secure Local Runtime v1 Proof](docs/evidence/secure-local-runtime-v1.md)
 - [Secure Local Runtime Operations](docs/operations/secure-local-runtime.md)
 - [Talent Hiring Signal Benchmark v1](benchmarks/talent-hiring-signal-v1/README.md)
+- [v0.2.1 Release Notes](docs/releases/v0.2.1.md)
 - [v0.2.0 Release Notes](docs/releases/v0.2.0.md)
 - [v0.1.9 Release Notes](docs/releases/v0.1.9.md)
 - [v0.1.8 Release Notes](docs/releases/v0.1.8.md)

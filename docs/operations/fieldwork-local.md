@@ -1,12 +1,136 @@
 # Run Fieldwork locally
 
-The Fieldwork workbench is a local single-operator workflow for the simulated
-Northstar Equipment customer case. It starts at site investigation. The existing
-research console remains at `/`. Run the normal DRA backend separately if
-you want to submit a new general research task from that console. Configure
-its `DECISION_RESEARCH_AGENT_CORS_ALLOWED_ORIGIN=http://127.0.0.1:7195`
-when opening the console from Fieldwork's default address. Use the actual
-Fieldwork origin if you change the host or port.
+Fieldwork runs as a local single-operator workbench. Use
+`/fieldwork/diagnosis` to work with your own investigation records. The Northstar
+Equipment replay at `/fieldwork` ships a separate simulated site investigation.
+The Research Console remains at `/`. To submit a general research task from
+that console, run the normal DRA backend separately and set its
+`DECISION_RESEARCH_AGENT_CORS_ALLOWED_ORIGIN` to the Fieldwork origin, such as
+`http://127.0.0.1:7226` for the diagnosis launch below.
+
+## Start an opportunity diagnosis
+
+Use Python 3.11 and Node.js 22.22.2 or newer within 22.x, or 24.15.0 or newer
+within 24.x. Start in the root of the extracted release source or a checkout.
+Dependency installation can use the package registries.
+
+```sh
+python3.11 -m venv .venv
+. .venv/bin/activate
+python -m pip install --no-deps -r constraints.txt
+npm --prefix frontend ci
+npm --prefix frontend run build
+PYTHON_DOTENV_DISABLED=1 python -m fieldwork.web \
+  --root output/fieldwork-diagnosis --port 7226
+```
+
+Open [业务诊断与机会评估](http://127.0.0.1:7226/fieldwork/diagnosis) and
+create a project. Follow the [sample case](../../examples/fieldwork/diagnosis-demo/README.md)
+or import your own notes and sample table. Choose a locator and click **回读来源**
+to open the original passage or row. Edit **我的工作稿**, then **保存工作稿**
+or **复制工作稿**. Copy uses the text currently visible, including unsaved edits.
+Save before closing if you want to resume those edits later.
+
+Import, local evidence readback, and draft editing work without a model
+or Research credentials. Start a new workbench with a separate `--root`
+and port. Reuse the same root to reopen projects, historical versions,
+proposals and saved drafts after a restart. Choose an existing project from
+the workbench or reopen its project link. `--mode` selects the Northstar
+analysis path. Diagnosis uses the independent options below.
+
+### Import material and read it back
+
+| Material | What the workspace can read |
+| --- | --- |
+| UTF-8 text or Markdown | Paste or import up to 96 KiB per document. The reader locates passages by line range. |
+| UTF-8 CSV | Import up to 96 KiB, with unique nonempty headers, 1–200 equal-width records and at most 32 columns. The header is logical record 1. Numeric calculations use plain decimals. Keep units and the time window in the header or accompanying notes. Calculation citations show total records, nonempty sample size, skipped empty rows, and the underlying cells. |
+| Text-layer PDF | Add `--mke /path/to/mke` to the same launch command with an installed compatible MKE CLI. Confirm local processing on import. Use files of at most 8 MiB and eight pages with an extractable text layer on every page. The source reader reopens exact page evidence from the local library. |
+
+For MKE installation and CLI contract details, see the
+[after-sales guide](fieldwork-after-sales.md#先用本地模拟表走查).
+Keep the original files and MKE data in the same state directory for readback
+after restarting. Replacing one material preserves the older source and its
+locators for comparison. Both versions have their own model grants.
+
+### Configure private diagnosis
+
+Choose one approved tool-calling model route. Put its settings in a private,
+operator-managed file outside the checkout, and keep provider credentials
+there. This example uses official DeepSeek Flash.
+
+```dotenv
+FIELDWORK_DIAGNOSIS_PROVIDER=deepseek
+FIELDWORK_DIAGNOSIS_BASE_URL=https://api.deepseek.com
+FIELDWORK_DIAGNOSIS_MODEL=deepseek-flash
+FIELDWORK_DIAGNOSIS_API_KEY=
+```
+
+Fill in the key in that private file, then add the flag to the startup command.
+
+```sh
+PYTHON_DOTENV_DISABLED=1 python -m fieldwork.web \
+  --root output/fieldwork-diagnosis --port 7226 \
+  --diagnosis-model-env /path/to/operator-managed.env
+```
+
+The provider can be `deepseek` or `openai-compatible`. Enter the exact model
+identifier and the approved HTTPS API base, or an HTTP loopback API base for a
+local model. Include any required API path prefix, such as `/v1`, before
+`/chat/completions`. A non-loopback destination requires a key. Official DeepSeek
+uses the thinking adapter and accepts only `deepseek-flash`. Its per-reply
+output limit is 16,384 tokens, including reasoning tokens. The diagnosis uses
+a single configured route with redirects and automatic retries disabled.
+Keep provider SDK debug logging and private-run tracing off.
+
+1. Check the displayed model destination. Grant at least one material version
+   that the model may read. Local MKE approval is a separate operation and
+   does not grant a model access. For a follow-up, separately grant the
+   current saved draft if you want its text included. Any versions cited by
+   the draft must also be authorized for that destination.
+2. Review the question and start the diagnosis. The model receives the
+   question and the approved manifest, then requests specific source spans
+   or supported CSV calculations. Prior proposals can enter a follow-up
+   only while their original grant basis remains valid. Open decisive
+   citations and review omissions and sample sizes in the run history.
+3. Compare the proposal with the saved revision at start, including whether
+   that revision's text was used. If the current draft has changed, open
+   its history before adopting content. Choose what to add, revise and save.
+   The operator retains authority over formal business decisions.
+
+A new saved draft revision needs its own grant. Withdraw individual material
+grants or use the draft withdrawal control to revoke all draft-version grants
+for the project. Withdrawal fences further calls and proposal commit for
+affected active runs. Material passages and saved drafts remain locally
+readable. Ask the provider about data already sent.
+
+For follow-up diagnosis, add a record or replace the relevant material.
+Check which parts of the previous reasoning change and keep your edits when
+saving. Refresh or restart to read the saved intent and run history. If
+diagnosis was interrupted, start a new run explicitly. A reply that exhausts
+its length limit before producing a valid proposal appears in the run history
+and leaves the saved draft available.
+
+### Bring public research back to the draft
+
+Run the [isolated public Research service](#run-the-isolated-public-research-service)
+and add `--research-api http://127.0.0.1:8761` when starting Fieldwork.
+Use Research to check public methods or external benchmarks. Review the actual
+question, destination and saved draft revision before sending. The native
+Research service receives only the approved public question and request
+metadata. A filter detects known local names and source text. Remove
+paraphrased or otherwise sensitive details yourself before confirming.
+
+Return to the workspace to open native findings and source citations. Assess
+their applicability and transfer relevant material into the working draft as
+an intentional edit. Draft editing and saving remain available while Research
+is unconfigured or unavailable.
+
+If an acknowledgement is lost, open the saved research entry and use its
+recovery control against the original store. It checks for a receipt without
+sending the question again. If the original service cannot find or look up
+the receipt, the explicit action can resend the same question only after
+it passes the current privacy check. Reopening the workspace never creates
+a run.
 
 ## Start the credential-free replay
 
@@ -66,23 +190,22 @@ the affected plan and the latest delivery for review. The previous confirmed
 snapshot and HTML remain available with their original content and fingerprints.
 The field investigation still shows independently supported work that can continue.
 
-## Start supplemental public research from an action
+## Run the isolated public Research service
 
-Use the [after-sales sandbox](fieldwork-after-sales.md#先用本地模拟表走查) to
-confirm sample preparation and accept the reviewed walkthrough arrangement.
-The confirmed action opens a research draft. The original customer reply,
-work order and confirmed feedback stay in Fieldwork. A separate Research
-service receives the public-method questions and report language shown in
-the draft's outbound preview.
+Start a dedicated public-only Research API in its own process and give it a new
+SQLite path outside the Fieldwork state directory. In that process environment,
+set `LLM_MODEL`, `TAVILY_API_KEY`, and the approved model endpoint and key. For
+official DeepSeek, use `LLM_MODEL=deepseek-flash`,
+`DEEPSEEK_API_BASE=https://api.deepseek.com` and `DEEPSEEK_API_KEY`. For an
+explicit OpenAI-compatible route, provide the exact `LLM_MODEL`,
+`OPENAI_BASE_URL` and `OPENAI_API_KEY`. An explicit DeepSeek-compatible
+third-party route can use `DEEPSEEK_API_BASE` and `DEEPSEEK_API_KEY`; when
+present, these settings take precedence for `deepseek-*` models.
 
-Run the Research API as an explicit public-only deployment with a new,
-dedicated SQLite path. Provide the selected model endpoint and credential,
-the Tavily credential, and no private connectors, tracing or provider proxies
-in that process. Set `LLM_MODEL`, an explicit model endpoint and its matching
-credential (`OPENAI_BASE_URL` and `OPENAI_API_KEY`, or the selected DeepSeek
-configuration), and `TAVILY_API_KEY` in the private process environment. Leave
-`API_SECRET` empty or unset for this loopback connection. A separately
-configured general Research service can continue on its own port and database.
+Leave `API_SECRET` and `OPENAI_CUSTOM_HEADERS` unset or empty for this loopback
+connection. Start with private connector variables, proxy variables and
+tracing unset. Use no private connectors in this process. Keep the generic
+Research backend on a separate port and database if you run both.
 
 ```sh
 mkdir -p output
@@ -90,8 +213,28 @@ PYTHON_DOTENV_DISABLED=1 DECISION_RESEARCH_AGENT_PUBLIC_RESEARCH=true \
 DECISION_RESEARCH_AGENT_DB_PATH="$PWD/output/public-research.sqlite3" \
 LLM_FALLBACK_MODEL=disabled \
   python -m uvicorn api.server:app --host 127.0.0.1 --port 8761 --no-proxy-headers
+```
 
-# In the Fieldwork terminal, restart with the same sandbox state and MKE executable.
+Set the same service origin in Fieldwork with
+`--research-api http://127.0.0.1:8761`. Keep both stores to reopen a saved
+research association. Stop the Research service for database maintenance.
+Reconcile outstanding submissions before restoring a backup. Replacing the
+database can change its identity. Overwriting its bytes in place can preserve
+the original identity and is unsupported.
+
+## Start supplemental public research from an action
+
+In the [after-sales sandbox](fieldwork-after-sales.md#先用本地模拟表走查),
+confirm sample preparation and accept the reviewed walkthrough arrangement.
+That action opens a research draft. The original customer reply, work order
+and confirmed feedback remain in Fieldwork. The dedicated Research service
+receives only the public-method questions and report language shown in the
+outbound preview.
+
+Start the [isolated public Research service](#run-the-isolated-public-research-service),
+then restart Fieldwork with the same sandbox state and MKE executable.
+
+```sh
 PYTHON_DOTENV_DISABLED=1 python -m fieldwork.web \
   --root "$fieldwork_state" --mode mke-replay --mke "$FIELDWORK_MKE" \
   --port 7207 --sandbox-bitable --research-api http://127.0.0.1:8761
@@ -120,22 +263,21 @@ same Research store. Returning to the action, refreshing, or opening a
 report does not submit another run. Research availability is shown separately
 from the business action. For formal changes, use the established Fieldwork
 review. Saving a research judgment does not authorize any external write.
-Stop the Research service for database maintenance. Moving or replacing its
-SQLite file changes the identity used for retry on startup. Reconcile
-outstanding requests before any backup restore. Overwriting an existing
-database file in place can preserve its identity and is unsupported.
 
 ### Reproduce the research boundaries without provider calls
 
 Use the locked environment from the replay. The Fieldwork integration tests
-exercise outbound preview, keyed acceptance and recovery over loopback with a
-controlled Research HTTP peer. The isolation tests exercise the native public
-run with a synthetic model and search fixture.
+exercise outbound confirmation, keyed acceptance and recovery over loopback.
+The public isolation tests cover deployment and native public execution with
+synthetic providers. The diagnosis tests cover grants, exact evidence reads,
+and the private harness.
 
 ```sh
 PYTHON_DOTENV_DISABLED=1 LANGSMITH_TRACING=false LANGCHAIN_TRACING_V2=false \
   python -m pytest -q tests/integration/test_fieldwork_supplemental_research.py \
-  tests/unit/test_fieldwork_research_isolation.py
+  tests/integration/test_fieldwork_diagnosis_research.py \
+  tests/unit/test_fieldwork_research_isolation.py \
+  tests/test_fieldwork_diagnosis.py tests/test_fieldwork_diagnosis_runtime.py
 ```
 
 For an independent browser and CLI exercise of the native report reader, use

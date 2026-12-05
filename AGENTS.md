@@ -4,12 +4,20 @@ This file defines the execution rules for Codex in this repository.
 
 ## Project Purpose
 
-Decision Research Agent is an evidence-driven research service built on
-LangGraph and DeepAgents. It turns open-ended questions into source-backed
+Decision Research Agent helps operators diagnose business problems after
+a site investigation. The local Fieldwork workbench connects source review and
+diagnostic proposals to a human-owned working draft. Its research service uses
+LangGraph and DeepAgents to turn open-ended questions into source-backed
 findings, auditable research runs, and deterministic decision briefs.
 
 Current verified slices include:
 
+- Fieldwork Opportunity Diagnosis at `/fieldwork/diagnosis` with versioned
+  text, CSV and MKE text-layer PDF evidence, explicit model-processing grants,
+  source-bound proposals, manual draft revisions and restart readback.
+- A restricted DeepAgents 0.6.11 diagnosis harness and a separately configured
+  native public Research integration. The operator owns formal business state
+  and confirms each public-method question before it can be sent.
 - Run-scoped execution using `thread_id`, `run_id`, and `segment_id`.
 - Evidence preservation across completion, timeout, and cancellation paths.
 - Application-owned `ResearchRun` and `EvidenceLedger` persistence.
@@ -71,6 +79,9 @@ Then read the smallest applicable set:
 | REST, WebSocket, Tool Client | `docs/reference/api-contract.md`, `docs/AGENT_INTEGRATION.md`, contract tests |
 | Data or state contract | `docs/reference/data-models.md`, `docs/reference/state-machines.md`, and affected repository tests |
 | Agent Research Operations Console or API consumer | `DESIGN.md`, `docs/demo-console.md`, affected API contract, frontend tests |
+| Fieldwork project evidence, grants, proposals or drafts | [Diagnosis architecture](docs/architecture.md#opportunity-diagnosis), `fieldwork/diagnosis.py`, `fieldwork/diagnosis_evidence.py`, `fieldwork/diagnosis_runtime.py`, `fieldwork/skills/opportunity-diagnosis/SKILL.md`, `tests/test_fieldwork_diagnosis*.py` |
+| Fieldwork diagnosis UI or local launch | `docs/operations/fieldwork-local.md`, `fieldwork/web.py`, `frontend/src/fieldwork/DiagnosisWorkspace.tsx`, `frontend/src/fieldwork/DiagnosisWorkspace.test.tsx` |
+| Fieldwork public Research | `fieldwork/diagnosis_research.py`, `agent/research_deployment.py`, `tests/integration/test_fieldwork_diagnosis_research.py`, `tests/unit/test_fieldwork_research_isolation.py` |
 | Public metric or claim | producing command/artifact and its evidence boundary |
 
 Do not load every listed document for an unrelated or local change. If a
@@ -105,6 +116,15 @@ document is missing or stale, inspect implementation and tests instead.
   readiness, Evidence authority, or delivery.
 - `thread_id` groups caller conversation and remains a compatibility identity.
   `run_id` owns one isolated execution. Do not mechanically rename them.
+- Fieldwork Diagnosis owns versioned local evidence, model grants, proposals,
+  and draft state. Keep material and draft grants bound to the exact version
+  and destination. Preserve the checks on each provider send and proposal
+  commit. The operator chooses what to include in a working draft and records
+  formal business status based on the relevant decision maker's authority.
+- Keep private diagnosis separate from public Research. The private harness may
+  read only its approved skill and use its scoped evidence and calculation tools.
+  The public process receives only the operator-approved question and request
+  metadata and owns its own native research run and store.
 - Run-scoped workspace, runtime context, tokens, telemetry, monitor routing, and
   search cache must not leak across concurrent runs.
 - Timeout, cancellation, completion, and stale writers must use fenced atomic
@@ -120,8 +140,9 @@ document is missing or stale, inspect implementation and tests instead.
 - Approval permits delivery but does not verify Evidence. Rejection blocks
   delivery and does not automatically start new research.
 - Do not treat LangSmith as a ledger, add new runtime Skills beyond the
-  approved generic read-only skills, add Async Subagents, make the frontend a
-  business authority, add frontend-specific backend aliases, or expand to
+  approved generic read-only skills and the scoped Opportunity Diagnosis skill,
+  add Async Subagents, make the frontend a business authority, add
+  frontend-specific backend aliases, or expand to
   public online or multi-tenant infrastructure unless the task explicitly
   approves that scope.
 - Do not rename compatibility identifiers, API paths, persisted identities,

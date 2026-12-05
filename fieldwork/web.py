@@ -139,7 +139,9 @@ def create_app(
     research = SupplementalResearch(service, research_api)
     walkthrough = Walkthrough(service, bitable)
     diagnosis = DiagnosisWorkspace(Path(root) / "diagnosis", runner=diagnosis_runner, mke=mke)
-    public_research = DiagnosisResearch(diagnosis.directory, api=research_api)
+    public_research = DiagnosisResearch(
+        diagnosis.directory, api=research_api, validate_outbound=diagnosis.validate_research_basis,
+    )
     jobs: dict[str, asyncio.Task] = {}
 
     @asynccontextmanager
@@ -443,19 +445,12 @@ def _mount_diagnosis(app, diagnosis, research, jobs):
         if data.get("confirmed") is not True:
             raise FieldworkError("research_confirmation_required", "请核对并确认实际外发问题与目的地。", 422)
         project, revision = _identifier(project_id), _identifier(data.get("revision"))
-        question = data.get("question")
-        await run_in_threadpool(diagnosis.validate_research_basis, project, revision, question)
         return await run_in_threadpool(research.submit, project, _identifier(data.get("key")), revision,
-                                       question, data.get("destination"))
+                                       data.get("question"), data.get("destination"))
 
     @app.post(base + "/research/{identity}/retry")
     def research_retry(project_id: str, identity: str):
-        project, identity = _identifier(project_id), _identifier(identity)
-        current = research.detail(project, identity)
-        if current["status"] != "uncertain":
-            return current
-        diagnosis.validate_research_basis(project, current["revision"], current["question"])
-        return research.retry(project, identity)
+        return research.retry(_identifier(project_id), _identifier(identity))
 
 
 def _deepseek_key(settings):

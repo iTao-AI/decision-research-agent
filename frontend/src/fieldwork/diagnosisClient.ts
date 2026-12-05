@@ -22,7 +22,7 @@ export type Proposal = {
   citations: Citation[]; public_question: string | null; read_log: Citation[];
   omitted: { material_id?: string; title?: string; reason: string; count?: number }[];
   source_material_ids?: string[];
-  question?: string; draft_revision?: string; previous_proposal_id?: string | null;
+  question?: string; draft_revision?: string; draft_in_model_context?: boolean; previous_proposal_id?: string | null;
 };
 export type Draft = {
   revision: string; text: string; granted: boolean; historical_grants?: boolean; grant_destination?: string | null;

@@ -23,6 +23,7 @@ from tools import tavily_tools
 
 
 ORIGIN = "http://127.0.0.1:8769"
+RECEIPT = "/api/runs/creation/receipt"
 QUESTION = "How can a small ferry terminal trial compare two ways to count missed passenger handovers?"
 SOURCE = "https://example.org/ferry-handover-trials"
 EXCERPT = "Count handovers separately during the two departure windows."
@@ -55,8 +56,8 @@ def public_service(monkeypatch, tmp_path, authenticated_runtime_access):
         return json.dumps({"results": [{"url": SOURCE, "content": "Pilot handbook. " + EXCERPT}]})
 
     monkeypatch.setattr(tavily_tools, "_internet_search_impl", search)
-    transport = SimpleNamespace(client=None, lose_reply=False, posts=[], accepted=[],
-                                search_calls=search_calls, model=model)
+    transport = SimpleNamespace(client=None, lose_reply=False, drop_create=False, legacy=False,
+                                posts=[], receipts=[], accepted=[], search_calls=search_calls, model=model)
 
     def forward(request):
         path = request.url.path
@@ -64,6 +65,14 @@ def public_service(monkeypatch, tmp_path, authenticated_runtime_access):
         if request.method == "POST":
             transport.posts.append((path, request.headers["Idempotency-Key"],
                                     request.headers["X-DRA-Research-Store"], json.loads(request.content)))
+            if transport.drop_create:
+                transport.drop_create = False
+                raise httpx.ConnectError("synthetic loss before acceptance", request=request)
+        if path == RECEIPT:
+            transport.receipts.append((request.method, request.content, request.url.query,
+                                       request.headers["Idempotency-Key"], request.headers["X-DRA-Research-Store"]))
+            if transport.legacy:
+                return httpx.Response(404, json={"detail": "Not Found"})
         response = transport.client.request(request.method, path, headers=headers, content=request.content)
         if request.method == "POST" and response.status_code == 200:
             transport.accepted.append(response.json()["run_id"])
@@ -100,7 +109,7 @@ def test_approved_question_recovers_lost_acceptance_and_returns_native_findings(
     public_service.lose_reply = True
     with TestClient(server.app) as client:
         public_service.client = client
-        workbench = DiagnosisResearch(root, api=ORIGIN)
+        workbench = DiagnosisResearch(root, api=ORIGIN, validate_outbound=lambda *_: None)
         assert workbench.index(project) == []
         assert workbench.destination == ORIGIN
         first = workbench.submit(project, key, revision, QUESTION, ORIGIN)
@@ -116,7 +125,7 @@ def test_approved_question_recovers_lost_acceptance_and_returns_native_findings(
 
     with TestClient(server.app) as client:
         public_service.client = client
-        reopened = DiagnosisResearch(root, api=ORIGIN)
+        reopened = DiagnosisResearch(root, api=ORIGIN, validate_outbound=lambda *_: None)
         assert reopened.index(project)[0]["id"] == first["id"]
         assert reopened.detail(project, first["id"])["status"] == "uncertain"
         assert reopened.submit(project, key, revision, QUESTION, ORIGIN)["id"] == first["id"]
@@ -134,8 +143,8 @@ def test_approved_question_recovers_lost_acceptance_and_returns_native_findings(
         assert len(result["findings"]["artifact"]["content_hash"]) == 64
         assert reopened.retry(project, result["id"])["run_id"] == result["run_id"]
 
-    assert len(public_service.posts) == 2 and public_service.posts[0] == public_service.posts[1]
-    assert public_service.accepted == [result["run_id"], result["run_id"]]
+    assert len(public_service.posts) == 1
+    assert public_service.accepted == [result["run_id"]]
     assert len(public_service.search_calls) == 1
 
 
@@ -146,7 +155,7 @@ def test_reopening_against_a_different_store_cannot_retry_the_approved_intent(tm
     public_service.lose_reply = True
     with TestClient(server.app) as client:
         public_service.client = client
-        workbench = DiagnosisResearch(tmp_path / "diagnosis", api=ORIGIN)
+        workbench = DiagnosisResearch(tmp_path / "diagnosis", api=ORIGIN, validate_outbound=lambda *_: None)
         first = workbench.submit(project, key, revision, QUESTION, ORIGIN)
 
     monkeypatch.setenv("DECISION_RESEARCH_AGENT_DB_PATH", str(tmp_path / "replacement.sqlite3"))
@@ -156,7 +165,7 @@ def test_reopening_against_a_different_store_cannot_retry_the_approved_intent(tm
         with pytest.raises(FieldworkError) as changed:
             workbench.retry(project, first["id"])
         assert changed.value.code == "research_store_changed"
-    assert len(public_service.posts) == 1
+    assert len(public_service.posts) == 1 and not public_service.receipts
 
 
 def test_intent_is_scoped_to_its_project_question_draft_and_destination(tmp_path, public_service):
@@ -165,7 +174,7 @@ def test_intent_is_scoped_to_its_project_question_draft_and_destination(tmp_path
     project, revision, key = str(uuid4()), str(uuid4()), str(uuid4())
     with TestClient(server.app) as client:
         public_service.client = client
-        workbench = DiagnosisResearch(tmp_path / "diagnosis", api=ORIGIN)
+        workbench = DiagnosisResearch(tmp_path / "diagnosis", api=ORIGIN, validate_outbound=lambda *_: None)
         with pytest.raises(FieldworkError) as mismatch:
             workbench.submit(project, key, revision, QUESTION, "http://127.0.0.1:9999")
         assert mismatch.value.code == "research_destination_changed"
@@ -190,7 +199,7 @@ def test_intent_is_scoped_to_its_project_question_draft_and_destination(tmp_path
 def test_unconfigured_service_keeps_empty_project_research_history_available(tmp_path):
     from fieldwork.diagnosis_research import DiagnosisResearch
 
-    workbench = DiagnosisResearch(tmp_path)
+    workbench = DiagnosisResearch(tmp_path, validate_outbound=lambda *_: None)
     project, revision, key = str(uuid4()), str(uuid4()), str(uuid4())
     assert workbench.destination is None
     assert workbench.index(project) == []
@@ -205,7 +214,7 @@ def test_research_ledger_refuses_a_database_owned_by_the_public_service(tmp_path
 
     load_public_research_store(tmp_path / "diagnosis-research.sqlite3", enabled=True)
     with pytest.raises(ValueError, match="research_ledger_not_isolated"):
-        DiagnosisResearch(tmp_path, api=ORIGIN)
+        DiagnosisResearch(tmp_path, api=ORIGIN, validate_outbound=lambda *_: None)
 
 
 def test_concurrent_confirmations_share_one_native_create(tmp_path, public_service):
@@ -214,7 +223,7 @@ def test_concurrent_confirmations_share_one_native_create(tmp_path, public_servi
     project, revision, key = str(uuid4()), str(uuid4()), str(uuid4())
     with TestClient(server.app) as client:
         public_service.client = client
-        workbench = DiagnosisResearch(tmp_path / "diagnosis", api=ORIGIN)
+        workbench = DiagnosisResearch(tmp_path / "diagnosis", api=ORIGIN, validate_outbound=lambda *_: None)
 
         def confirm(_worker):
             return workbench.submit(project, key, revision, QUESTION, ORIGIN)
@@ -234,7 +243,7 @@ def test_undeliverable_native_run_remains_visible_without_starting_a_replacement
     public_service.model.mode = "missing"
     with TestClient(server.app) as client:
         public_service.client = client
-        workbench = DiagnosisResearch(tmp_path / "diagnosis", api=ORIGIN)
+        workbench = DiagnosisResearch(tmp_path / "diagnosis", api=ORIGIN, validate_outbound=lambda *_: None)
         accepted = workbench.submit(project, key, revision, QUESTION, ORIGIN)
         wait_for_delivery(client, accepted["run_id"], "blocked")
         failed = workbench.detail(project, accepted["id"])
@@ -244,7 +253,9 @@ def test_undeliverable_native_run_remains_visible_without_starting_a_replacement
     assert len(public_service.posts) == 1
 
 
-def test_fieldwork_http_reopens_a_blank_project_research_with_native_citations(tmp_path, public_service):
+def test_fieldwork_http_recovers_native_citations_after_question_enters_private_draft(
+    tmp_path, public_service, monkeypatch,
+):
     projects = "/api/fieldwork/diagnosis/projects"
     root = tmp_path / "fieldwork"
     local_url = "http://127.0.0.1:7217"
@@ -292,7 +303,7 @@ def test_fieldwork_http_reopens_a_blank_project_research_with_native_citations(t
         assert leaked_note.status_code == 422 and leaked_note.json()["detail"]["code"] == "private_content_detected"
         assert len(public_service.posts) == 1
         changed = checked(workbench.put(f"{project}/draft", json={
-            "revision": approval["revision"], "text": "Retain the operator's original working note.",
+            "revision": approval["revision"], "text": f"Retain my local note. {QUESTION}",
         }))
         assert changed["revision"] != approval["revision"]
         alternate = checked(workbench.post(projects, json={"title": "Granite Arrival Desk"}))
@@ -307,24 +318,115 @@ def test_fieldwork_http_reopens_a_blank_project_research_with_native_citations(t
         assert len(history) == 1 and history[0]["id"] == lost["id"]
         research_route = f"{project}/research/{lost['id']}"
         assert checked(workbench.get(research_route))["status"] == "uncertain"
-        assert checked(workbench.post(f"{project}/research", json=approval))["status"] == "uncertain"
+        same = checked(workbench.post(f"{project}/research", json=approval))
+        assert same["status"] == "uncertain" and same["id"] == lost["id"]
+        mismatched = workbench.post(f"{project}/research", json={**approval, "revision": changed["revision"]})
+        assert mismatched.status_code == 409
+        assert not public_service.receipts
         assert checked(workbench.get(f"{other}/research")) == []
         assert workbench.get(f"{other}/research/{lost['id']}").status_code == 404
         assert workbench.post(f"{other}/research/{lost['id']}/retry").status_code == 404
         assert len(public_service.posts) == 1
 
+        async def unexpected_dispatch(_run_id):
+            pytest.fail("A creation receipt lookup must not dispatch a run")
+
+        def unexpected_wake():
+            pytest.fail("A creation receipt lookup must not wake the worker")
+
+        worker = native.app.state.run_dispatch_worker
+        monkeypatch.setattr(worker, "dispatch_run", unexpected_dispatch)
+        monkeypatch.setattr(worker, "wake", unexpected_wake)
+        _, native_key, original_store, _ = public_service.posts[0]
+        native_headers = {**AUTH_HEADERS, "Idempotency-Key": native_key, "X-DRA-Research-Store": original_store}
+        assert native.get(RECEIPT, headers={**AUTH_HEADERS, "Idempotency-Key": native_key}).status_code == 404
+        assert native.get(RECEIPT, headers={**native_headers, "X-DRA-Research-Store": "a" * 32}).status_code == 409
+        assert native.get(RECEIPT, headers={**native_headers, "Idempotency-Key": "short"}).status_code == 422
+        absent = native.get(RECEIPT, headers={**native_headers, "Idempotency-Key": "unaccepted-creation"})
+        assert absent.status_code == 404 and absent.headers["Cache-Control"] == "no-store"
         recovered = checked(workbench.post(f"{research_route}/retry"))
         assert recovered["status"] == "ready" and recovered["revision"] == approval["revision"]
         delivered = checked(workbench.get(research_route))
         assert delivered == recovered
+        assert checked(workbench.post(f"{project}/research", json=approval)) == recovered
         assert delivered["findings"]["report"]["run_id"] == delivered["run_id"]
         reference = delivered["findings"]["report"]["findings"][0]["references"][0]
         assert reference["source_url"] == SOURCE and reference["excerpt"] == EXCERPT
         assert reference["snippet"][reference["excerpt_start"]:reference["excerpt_end"]] == EXCERPT
         assert checked(workbench.get(project))["draft"] == changed
 
-    assert public_service.posts[0] == public_service.posts[1] and len(public_service.posts) == 2
-    assert len(set(public_service.accepted)) == 1 and len(public_service.search_calls) == 1
+    assert len(public_service.posts) == 1
+    _, key, store, _ = public_service.posts[0]
+    assert public_service.receipts == [("GET", b"", b"", key, store)]
+    assert len(public_service.accepted) == 1 and len(public_service.search_calls) == 1
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+@pytest.mark.parametrize("private_now", [False, True])
+def test_fieldwork_retries_unaccepted_create_only_with_current_privacy_clearance(
+    tmp_path, public_service, legacy, private_now,
+):
+    projects = "/api/fieldwork/diagnosis/projects"
+    with (TestClient(server.app) as native,
+          TestClient(create_app(tmp_path / "workbench", research_api=ORIGIN), base_url="http://127.0.0.1") as workbench):
+        public_service.client = native
+        public_service.legacy = legacy
+        created = workbench.post(projects, json={"title": "Willow Mooring Dispatch"}).json()
+        project = f"{projects}/{created['id']}"
+        draft = workbench.get(project).json()["draft"]
+        approval = {
+            "key": str(uuid4()), "revision": draft["revision"], "destination": ORIGIN,
+            "question": QUESTION, "confirmed": True,
+        }
+        public_service.drop_create = True
+        lost = workbench.post(f"{project}/research", json=approval).json()
+        assert lost["status"] == "uncertain" and not public_service.accepted
+        route = f"{project}/research/{lost['id']}"
+        if private_now:
+            response = workbench.put(f"{project}/draft", json={
+                "revision": draft["revision"], "text": QUESTION,
+            })
+            assert response.status_code == 200
+        same = workbench.post(f"{project}/research", json=approval)
+        assert same.status_code == 202, same.text
+        assert same.json()["status"] == "uncertain"
+        assert len(public_service.posts) == 1 and not public_service.receipts
+        retry = workbench.post(f"{route}/retry")
+        _, key, store, _ = public_service.posts[0]
+        assert public_service.receipts == [("GET", b"", b"", key, store)]
+        if private_now:
+            assert retry.status_code == 422 and retry.json()["detail"]["code"] == "private_content_detected"
+            assert workbench.get(route).json()["status"] == "uncertain"
+            assert len(public_service.posts) == 1 and not public_service.accepted
+        else:
+            assert retry.status_code == 200, retry.text
+            assert retry.json()["run_id"] == public_service.accepted[0]
+            assert public_service.posts[0] == public_service.posts[1] and len(public_service.accepted) == 1
+
+
+@pytest.mark.parametrize("field", ["scope", "thread_id"])
+def test_unverified_creation_receipt_keeps_fieldwork_uncertain_without_redispatch(
+    tmp_path, monkeypatch, public_service, field,
+):
+    from fieldwork.diagnosis_research import DiagnosisResearch
+
+    with TestClient(server.app) as client:
+        public_service.client = client
+        workbench = DiagnosisResearch(tmp_path / "diagnosis", api=ORIGIN, validate_outbound=lambda *_: None)
+        project, revision, key = str(uuid4()), str(uuid4()), str(uuid4())
+        public_service.lose_reply = True
+        lost = workbench.submit(project, key, revision, QUESTION, ORIGIN)
+        run_id = public_service.accepted[0]
+        native_request = workbench.api.request
+
+        def unverified_request(path, **kwargs):
+            response = native_request(path, **kwargs)
+            return {**response, field: "does-not-match"} if path == f"/api/runs/{run_id}" else response
+
+        monkeypatch.setattr(workbench.api, "request", unverified_request)
+        retry = workbench.retry(project, lost["id"])
+        assert retry["status"] == "uncertain" and retry["run_id"] is None
+        assert len(public_service.receipts) == len(public_service.posts) == 1
 
 
 def test_ready_native_run_with_unverified_artifact_surfaces_result_issue(tmp_path, monkeypatch, public_service):
@@ -333,7 +435,7 @@ def test_ready_native_run_with_unverified_artifact_surfaces_result_issue(tmp_pat
     project, revision, key = str(uuid4()), str(uuid4()), str(uuid4())
     with TestClient(server.app) as client:
         public_service.client = client
-        workbench = DiagnosisResearch(tmp_path / "diagnosis", api=ORIGIN)
+        workbench = DiagnosisResearch(tmp_path / "diagnosis", api=ORIGIN, validate_outbound=lambda *_: None)
         accepted = workbench.submit(project, key, revision, QUESTION, ORIGIN)
         wait_for_delivery(client, accepted["run_id"], "ready")
         native_request = workbench.api.request

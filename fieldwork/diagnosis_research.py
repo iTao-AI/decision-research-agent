@@ -1,5 +1,6 @@
 """Associate confirmed public Research intents with local diagnosis revisions."""
 
+from collections.abc import Callable
 from contextlib import closing
 import json
 from pathlib import Path
@@ -46,11 +47,15 @@ _REVIEW = ("not_required", "required", "resolved")
 
 
 class DiagnosisResearch:
-    def __init__(self, root: Path, api: ResearchAPI | str | None = None):
+    def __init__(
+        self, root: Path, api: ResearchAPI | str | None = None, *,
+        validate_outbound: Callable[[str, str, str], None],
+    ):
         root = Path(root)
         root.mkdir(parents=True, mode=0o700, exist_ok=True)
         self.path = root / "diagnosis-research.sqlite3"
         self.api = ResearchAPI(api) if isinstance(api, str) else api
+        self._validate_outbound = validate_outbound
         self.path.touch(mode=0o600, exist_ok=True)
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -136,6 +141,7 @@ class DiagnosisResearch:
         row = self._by_key(project_id, key)
         if row is not None:
             return self._same_intent(row, revision, request, destination)
+        self._validate_outbound(project_id, revision, question)
         if self.destination is not None and destination != self.destination:
             raise FieldworkError("research_destination_changed", "请核对当前的公开研究发送目的地。", 409)
         connection, store_id = self._connection()
@@ -164,25 +170,45 @@ class DiagnosisResearch:
         if row["run_id"] is None:
             connection, _ = self._connection(row)
             self._require_connection(connection)
-            self._dispatch(row)
+            try:
+                receipt = self.api.request(
+                    "/api/runs/creation/receipt", store=row["store_id"], key=row["request_key"],
+                    raise_on_error=True,
+                )
+                if receipt is None:
+                    # A missing key or a legacy service needs the original explicit,
+                    # privacy-checked create path. Receipt reads never send the question.
+                    self._validate_outbound(project_id, row["revision"], json.loads(row["request"])["query"])
+                    self._dispatch(row)
+                elif receipt.get("idempotent_replay") is True:
+                    self._bind_receipt(row, receipt)
+            except ResearchStoreChanged:
+                self._require_connection("changed")
+            except ResearchUnavailable:
+                pass
         return self.detail(project_id, research_id)
 
     def _dispatch(self, row):
-        request = json.loads(row["request"])
-        store_id = row["store_id"]
         try:
-            receipt = self.api.request("/api/runs", store=store_id, request=request, key=row["request_key"])
-            run_id = receipt.get("run_id") if receipt else None
-            if not (
-                _matches(_RUN_ID, run_id) and receipt.get("status") == "started"
-                and _text(receipt.get("thread_id"), maximum=128)
-                and receipt.get("segment_id") == f"{run_id}_seg_000"
-                and type(receipt.get("idempotent_replay")) is bool
-            ):
-                return
-            run = self._run(run_id, store_id, request)
+            receipt = self.api.request(
+                "/api/runs", store=row["store_id"], request=json.loads(row["request"]), key=row["request_key"],
+            )
+            if receipt is not None:
+                self._bind_receipt(row, receipt)
         except ResearchUnavailable:
+            pass
+
+    def _bind_receipt(self, row, receipt):
+        run_id = receipt.get("run_id")
+        if not (
+            _matches(_RUN_ID, run_id) and receipt.get("status") == "started"
+            and _text(receipt.get("thread_id"), maximum=128)
+            and receipt.get("segment_id") == f"{run_id}_seg_000"
+            and type(receipt.get("idempotent_replay")) is bool
+        ):
             return
+        store_id = row["store_id"]
+        run = self._run(run_id, store_id, json.loads(row["request"]))
         if run is not None and run.get("thread_id") == receipt["thread_id"]:
             with self._connect() as db:
                 db.execute(

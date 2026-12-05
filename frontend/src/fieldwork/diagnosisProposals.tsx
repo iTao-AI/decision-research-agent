@@ -119,6 +119,7 @@ function ProposalContent({ proposal, title, project, busy, append, onRead }: {
   const sources = proposal.source_material_ids ?? [...new Set(proposal.citations.map((citation) => citation.material_id))];
   const changed = project.materials.some((material) => sources.includes(material.id) && (!material.active || !material.granted));
   const citationLabels = proposal.citations.map((citation) => citationLabel(project, citation));
+  const draftChanged = !!proposal.draft_revision && proposal.draft_revision !== project.draft.revision;
   const fields = [
     ["建议优先验证", proposal.recommendation], ["判断依据", proposal.rationale],
     ["备选方案", proposal.alternatives], ["验证方式", proposal.test], ["这轮变化与冲突", proposal.change_notes],
@@ -126,6 +127,13 @@ function ProposalContent({ proposal, title, project, busy, append, onRead }: {
   return <article className="fd-proposal" aria-label={title}>
     <h3>{title}</h3>
     {proposal.question && <p className="fd-muted fd-text">{proposal.question}</p>}
+    {proposal.draft_revision && <p className="fd-muted fd-text">启动时的已保存工作稿 · 修订 {proposal.draft_revision}</p>}
+    {draftChanged
+      ? <p className="fd-context fd-text">当前已保存稿已更新（修订 {project.draft.revision}）。请对照两版后决定是否采用建议。</p>
+      : proposal.draft_revision && <p className="fd-muted">与当前已保存稿是同一修订。</p>}
+    {proposal.draft_in_model_context !== undefined && <p className="fd-muted">
+      {proposal.draft_in_model_context ? "该版工作稿正文已作为本轮模型输入。" : "该版工作稿正文未进入本轮模型输入。"}
+    </p>}
     {changed && <p className="fd-context">部分来源已经替换或撤权，请核对当前状态后再使用此建议。</p>}
     {fields.map(([label, text]) => text && <div className="fd-proposal-field" key={label}>
       <h4>{label}</h4><p className="fd-text">{text}</p>

@@ -140,6 +140,29 @@ test("opens the cited observed CSV operands and saves only the selected suggesti
   expect(await within(screen.getByRole("region", { name: "来源回读" })).findByText(/12/)).toBeVisible();
 });
 
+test("labels the exact launch revision, model input and difference from the saved draft", async () => {
+  const older = { id: "older", recommendation: "旧的建议", rationale: "", alternatives: "", test: "", change_notes: "",
+    citations: [], public_question: null, read_log: [], omitted: [], draft_revision: "launch-revision-1",
+    draft_in_model_context: true };
+  const latest = { ...older, id: "latest", recommendation: "当前建议", draft_revision: "launch-revision-2",
+    draft_in_model_context: false };
+  const user = openProject(() => Response.json({ ...baseProject, latest_proposal: latest, proposals: [latest, older],
+    draft: { ...baseProject.draft, revision: "launch-revision-2", text: "我保存的稿件" } }));
+
+  const current = within(await screen.findByRole("article", { name: "最新建议" }));
+  expect(current.getByText(/启动时的已保存工作稿/)).toHaveTextContent("launch-revision-2");
+  expect(current.getByText("与当前已保存稿是同一修订。")).toBeVisible();
+  expect(current.getByText("该版工作稿正文未进入本轮模型输入。")).toBeVisible();
+  await user.type(screen.getByRole("textbox", { name: "工作稿正文" }), " 临时编辑");
+  expect(current.getByText("与当前已保存稿是同一修订。")).toBeVisible();
+  await user.selectOptions(screen.getByLabelText("对照历史建议"), "older");
+  const history = within(screen.getByRole("article", { name: "历史建议" }));
+  expect(history.getByText(/启动时的已保存工作稿/)).toHaveTextContent("launch-revision-1");
+  expect(history.getByText(/当前已保存稿已更新/)).toHaveTextContent("launch-revision-2");
+  expect(history.getByText("该版工作稿正文已作为本轮模型输入。")).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "工作稿正文" })).toHaveValue("我保存的稿件 临时编辑");
+});
+
 test("sends only the reviewed public research question linked to the saved revision", async () => {
   let submitted: unknown;
   const destination = "http://127.0.0.1:7218";

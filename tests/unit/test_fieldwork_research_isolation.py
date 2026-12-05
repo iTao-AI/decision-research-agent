@@ -228,16 +228,11 @@ def test_public_client_uses_the_validated_route(
 ):
     from langchain.chat_models import init_chat_model
 
-    from agent import llm
     from agent.deepseek_chat_model import DeepSeekThinkingChatModel
     from agent.research_deployment import validate_public_research_environment
 
-    config = {**public_model_environment, **updates}
+    config = {**public_model_environment, **updates, "PYTHON_DOTENV_DISABLED": "1"}
     validate_public_research_environment(config)
-    monkeypatch.setattr(llm, "PUBLIC_RESEARCH_ENABLED", True)
-    # test_llm_config reloads this module under constructor mocks.
-    monkeypatch.setattr(llm, "DeepSeekThinkingChatModel", DeepSeekThinkingChatModel)
-    monkeypatch.setattr(llm, "init_chat_model", init_chat_model)
     captured = []
 
     def mock_request(_transport, request):
@@ -255,6 +250,13 @@ def test_public_client_uses_the_validated_route(
     monkeypatch.setattr(httpx.HTTPTransport, "handle_request", mock_request)
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", mock_async_request)
     with patch.dict("os.environ", config, clear=True):
+        # The module constructs its default model on the first import.
+        from agent import llm
+
+        monkeypatch.setattr(llm, "PUBLIC_RESEARCH_ENABLED", True)
+        # test_llm_config reloads this module under constructor mocks.
+        monkeypatch.setattr(llm, "DeepSeekThinkingChatModel", DeepSeekThinkingChatModel)
+        monkeypatch.setattr(llm, "init_chat_model", init_chat_model)
         client = llm.create_llm_model()
         assert client.invoke("synthetic public question").content == "public fixture"
         assert asyncio.run(client.ainvoke("synthetic public question")).content == "public fixture"

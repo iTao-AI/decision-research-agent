@@ -96,6 +96,8 @@ def test_project_draft_and_exact_numeric_source_survive_reopen(tmp_path):
         assert client.post(f"{url}/runs", json={**run_input, "question": "Different"}).status_code == 409
         assert len(runner.calls) == 1
         proposal = ok(client.get(url))["latest_proposal"]
+        assert proposal["draft_revision"] == draft["revision"]
+        assert proposal["draft_in_model_context"] is False
         assert "mean 10 min" in proposal["recommendation"]
         assert {row["title"] for row in proposal["omitted"] if "title" in row} == {"Visit", "Samples", "Private aside"}
         numeric = proposal["citations"][1]
@@ -156,6 +158,8 @@ def test_revocation_fences_running_candidate_and_reassessment_keeps_human_text(t
         view = ok(client.get(url))
         assert view["draft"]["text"] == "Preserve my scope."
         assert len(view["proposals"]) == 2
+        assert view["latest_proposal"]["draft_revision"] == draft["revision"]
+        assert view["latest_proposal"]["draft_in_model_context"] is True
         _, sources, human, prior = runner.calls[-1]
         assert human == "Preserve my scope." and prior
         assert {source["id"] for source in sources} == {note["id"], table["id"], second_table["id"]}

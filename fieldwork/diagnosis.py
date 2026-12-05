@@ -194,7 +194,10 @@ class DiagnosisWorkspace:
     def view(self, project):
         with self._connect() as db:
             info, materials, runs = self._context(db, project)
-            proposals = [json.loads(run["proposal"]) for run in runs if run["status"] == "ready"]
+            proposals = [
+                {**json.loads(run["proposal"]), "draft_in_model_context": json.loads(run["basis"])["allow_draft"]}
+                for run in runs if run["status"] == "ready"
+            ]
             return {"id": project, "title": info["title"], "destination": self.destination,
                     "pdf_available": self.mke is not None,
                     "materials": [_material_view(row, self.destination) for row in materials],

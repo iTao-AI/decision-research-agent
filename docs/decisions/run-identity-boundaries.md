@@ -32,11 +32,12 @@ not be mechanically renamed or collapsed.
 telemetry, WebSocket routing, token collection, monitor routing, search cache,
 Evidence, and delivery remain isolated by `run_id`.
 
-Optional `Idempotency-Key` reconciliation does not change same-thread independent runs:
-unkeyed requests remain independent. Only callers that reuse
-the same key and canonical request recover the original identity. The
-application database owns this immutable binding; checkpoint and trace state
-do not.
+Unkeyed creation requests remain independent. A keyed create replay must
+repeat both the key and canonical request. The isolated public Research
+receipt read uses the original key and matching store to return the existing
+identifiers without dispatching the run. Fieldwork compares the returned run
+with its frozen request before binding the receipt to its project. The
+application database owns the immutable key binding.
 
 The application database owns these identities as business facts. LangGraph
 checkpoint configuration and LangSmith trace correlation do not replace the

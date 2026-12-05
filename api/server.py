@@ -75,6 +75,7 @@ from api.run_repository import (
     create_run,
     finalize_run_transaction,
     get_run,
+    get_run_creation_receipt,
     run_finalization_fence_is_current,
 )
 from api.run_failure_cause_models import (
@@ -1483,6 +1484,33 @@ async def retry_research_run(
         status_code=202,
         content=acceptance.model_dump(mode="json"),
     )
+
+
+@app.get("/api/runs/creation/receipt")
+async def read_run_creation_receipt(request: Request):
+    """Recover an accepted keyed identity in the isolated Research store."""
+    headers = {"Cache-Control": "no-store"}
+    store_id = app.state.public_research_store_id
+    if store_id is None or request.headers.getlist(STORE_HEADER) != [store_id]:
+        return JSONResponse(status_code=404, content={"detail": "Research store not found."}, headers=headers)
+    keys = request.headers.getlist("Idempotency-Key")
+    try:
+        key = validate_idempotency_key(keys[0] if len(keys) == 1 else "")
+    except ValueError:
+        return JSONResponse(
+            status_code=422, content={"detail": {"code": "run_idempotency_key_invalid"}}, headers=headers,
+        )
+    try:
+        receipt = await asyncio.to_thread(get_run_creation_receipt, idempotency_key=key)
+    except RunCreationConflict as exc:
+        response = _run_creation_conflict_response(exc.code)
+        response.headers.update(headers)
+        return response
+    if receipt is None:
+        return JSONResponse(
+            status_code=404, content={"detail": {"code": "run_creation_receipt_not_found"}}, headers=headers,
+        )
+    return JSONResponse(content={"status": "started", **receipt.model_dump(mode="json")}, headers=headers)
 
 
 @app.get(

@@ -30,7 +30,10 @@ local origin. See the [operator workflow](../operations/fieldwork-local.md#start
 - `GET /projects` lists project IDs and titles with the configured diagnosis
   and public Research destinations. `POST /projects` creates an empty project
   and its initial working draft. `GET /projects/{project}` reads current
-  materials, draft, proposals, and run status.
+  materials, draft, proposals, and run status. Each proposal's
+  `draft_revision` identifies the saved draft at diagnosis start.
+  `draft_in_model_context` records whether that version's authorized text was
+  included in the model input.
 - `POST /projects/{project}/materials` accepts a title, `text` or `csv` kind,
   and UTF-8 text in JSON. To create a replacement, include `replaces` with the
   current material ID. The PDF route `POST /projects/{project}/pdf` accepts
@@ -56,12 +59,31 @@ local origin. See the [operator workflow](../operations/fieldwork-local.md#start
   result for a running attempt.
 - `POST /projects/{project}/research` accepts a caller key, draft revision,
   exact public question, Research destination, and `confirmed: true`.
+  Repeating the same key and frozen intent reads the existing receipt.
   `GET /projects/{project}/research` and
   `GET /projects/{project}/research/{research}` read association and native
-  result status. `POST /projects/{project}/research/{research}/retry` can
-  recover an uncertain submission using the original store and create key.
+  result status. `POST /projects/{project}/research/{research}/retry` first
+  looks up an uncertain submission by its original store and native create key
+  without sending the question. Fieldwork checks the original run and scope
+  before associating it. A missing receipt or a legacy service can use the
+  original keyed create only on explicit retry and after checking the question
+  against current private project data.
 
 ## Run Execution
+
+### GET /api/runs/creation/receipt
+
+Read the immutable acceptance for a previously created run in an isolated
+public Research deployment. Send the original `Idempotency-Key` and matching
+`X-DRA-Research-Store` headers with no body. The route is subject to the usual
+runtime access policy. HTTP 200 returns the original `run_id`, `thread_id`,
+and initial `segment_id` with `status: started` and
+`idempotent_replay: true`. The response has `Cache-Control: no-store`.
+
+An unknown key returns HTTP 404. An invalid or missing key returns 422.
+A supplied mismatched store returns 409. The lookup does not dispatch or
+wake research work. Use the run status and findings endpoints to check
+progress and read the result.
 
 ### POST /api/runs
 

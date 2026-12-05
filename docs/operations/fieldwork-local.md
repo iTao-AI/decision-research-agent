@@ -56,9 +56,12 @@ starting. The model can read approved source passages or rows and recompute
 whole-column summaries. Open the cited sources to check decisive statements
 and sample sizes. The run also lists reads and remaining omissions.
 
-Keep your working draft open beside the proposal. Add only the parts you
-want, make your own edits and save. Copy retrieves the visible draft locally.
-A retained draft whose evidence is later withdrawn stays readable. Withdraw
+Each proposal shows the saved revision at start and whether its text was
+included in the model input. When the current saved draft has since changed,
+compare it with the startup revision in draft history before adopting any
+part of the proposal. Keep your working draft open beside the proposal.
+Add only the parts you want, make your own edits and save. Copy retrieves the
+visible draft locally. A retained draft whose evidence is later withdrawn stays readable. Withdraw
 the relevant version's processing grant to stop further use. During an
 active run withdrawal blocks subsequent calls and result commit. Check your
 provider for data already sent. A new draft revision requires a new grant
@@ -88,8 +91,13 @@ catching paraphrased or otherwise sensitive details.
 Return to the workbench to open the native findings and source citations.
 Record their applicability to the problem and merge only what you intend to
 retain. Your working draft remains available while research is unconfigured
-or unavailable. A lost acknowledgement offers an explicit retry to the same
-research store. Reopening the workbench makes no new submission.
+or unavailable. If an acknowledgement is lost, open the saved research
+entry and use its recovery control. The workbench checks the original store
+for the accepted run without sending the question again. You can recover
+it even if you later recorded the question in your private draft. If there
+is no receipt or the older service cannot look it up, an explicit retry can
+resend the original question only if it passes the current privacy check.
+Reopening the workbench makes no new submission.
 
 ## Start the credential-free replay
 

@@ -32,6 +32,7 @@ not be mechanically renamed or collapsed.
 telemetry, WebSocket routing, token collection, monitor routing, search cache,
 Evidence, and delivery remain isolated by `run_id`.
 
+Optional `Idempotency-Key` reconciliation preserves same-thread independent runs.
 Unkeyed creation requests remain independent. A keyed create replay must
 repeat both the key and canonical request. The isolated public Research
 receipt read uses the original key and matching store to return the existing

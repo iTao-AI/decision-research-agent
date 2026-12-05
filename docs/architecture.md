@@ -1,16 +1,52 @@
 # Architecture Deep Dive: Decision Research Agent
 
-Decision Research Agent is a backend research service with canonical
-run-scoped APIs, DeepAgents-native execution, service-owned persistence, and
-bounded result delivery. This document gives the 3-minute technical view. For
-full schemas and state transitions, use the linked reference docs instead of
-treating this page as a duplicate data-model specification.
+Decision Research Agent includes a local Fieldwork workbench for
+post-investigation business diagnosis and a research service with run-scoped
+APIs, DeepAgents-native execution, service-owned persistence, and bounded
+result delivery. The workbench combines private project evidence with
+operator review. A separate public-only Research deployment can investigate
+public methods when the operator confirms an outbound question.
 
 Terminology contract: LangChain = Agent Framework; DeepAgents = research
 harness; LangGraph = durable workflow runtime; LangSmith = privacy-first
 tracing/evaluation; Application DB = business authority.
 
 Canonical call path: ResearchExecutionService -> AgentHarness -> DeepAgentsHarness.
+
+## Opportunity Diagnosis
+
+At `/fieldwork/diagnosis`, import interviews, observation notes, sample tables,
+and short text-layer PDFs. The workbench helps prepare a decision about what to
+validate next. The original `/fieldwork` still serves the Northstar replay and
+after-sales workflow. The Research Console remains at `/`.
+
+| Boundary | Ownership and code |
+| --- | --- |
+| Browser and local API | The [diagnosis workspace](../frontend/src/fieldwork/DiagnosisWorkspace.tsx) opens one project at a time. [Fieldwork's loopback service](../fieldwork/web.py) owns local endpoints and rejects cross-origin writes. |
+| Source evidence | [Versioned intake and exact reads](../fieldwork/diagnosis_evidence.py) resolve text spans with line ranges, CSV rows, deterministic column calculations, and MKE text-layer PDF pages. PDF readback rechecks the MKE publication and page evidence. Replacement retains the older version's anchors. |
+| Private diagnosis | The [DeepAgents 0.6.11](../constraints.txt) [harness](../fieldwork/diagnosis_runtime.py) loads the repository-authored [Opportunity Diagnosis skill](../fieldwork/skills/opportunity-diagnosis/SKILL.md) from an in-memory backend. The allowed tool actions read that skill, read authorized sources, and compute supported CSV aggregates. Diagnosis has no subagents, network search, general filesystem, or writeback tools. |
+| Project and draft authority | The [project store](../fieldwork/diagnosis.py) owns the material versions, destination-bound grants, run receipts, proposals and draft revisions. Proposals cite exact sources already returned to the model. The operator inspects the evidence and chooses what to edit and save. Formal business status is recorded by a person based on the relevant authority, for example a confirmed customer approval. |
+| Public methods research | [Fieldwork's research association](../fieldwork/diagnosis_research.py) binds the operator-reviewed question to a saved draft revision and the original Research store. The [public-only process](../agent/research_deployment.py) owns the native `generic-evidence-report@1` run and public findings. The private source collection and draft remain in Fieldwork. |
+
+A diagnosis starts from one destination and a snapshot of authorized material
+versions. An authorized saved draft may also enter the run. The model sees the
+question and source manifest, then obtains individual passages, rows and
+calculations through the bounded tools. Grant checks fence tool access, provider
+sends and result commit. Source binding makes the proposal checkable. The
+operator still judges whether the evidence supports the business decision.
+
+Public research sends the separately approved public question and routing
+metadata. Fieldwork checks for known private text and names as a secondary
+filter. The operator reviews the actual question for other sensitive details.
+The workbench returns native findings and citations for an applicability
+assessment. An explicit recovery action looks for an accepted run in its
+original store before any permitted retry. Reopening the project reads the
+saved draft and research association without starting a new run.
+
+[Local setup and operations](operations/fieldwork-local.md#start-an-opportunity-diagnosis) ·
+[Project and evidence tests](../tests/test_fieldwork_diagnosis.py) ·
+[Harness and grant tests](../tests/test_fieldwork_diagnosis_runtime.py) ·
+[Native Research and recovery tests](../tests/integration/test_fieldwork_diagnosis_research.py)
 
 ## Layered Architecture
 

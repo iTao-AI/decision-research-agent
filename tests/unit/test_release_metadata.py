@@ -684,8 +684,10 @@ def test_current_release_and_history_remain_discoverable() -> None:
     readme = _read(PROJECT_ROOT / "README.md")
     readme_cn = _read(PROJECT_ROOT / "README_CN.md")
     docs_index = _read(PROJECT_ROOT / "docs" / "README.md")
-    for text in (readme, readme_cn, docs_index):
+    current = _read(PROJECT_ROOT / "VERSION").strip()
+    for text, release_dir in ((readme, "docs/releases"), (readme_cn, "docs/releases"), (docs_index, "releases")):
         assert LATEST_RELEASE_URL in text
+        assert f"]({release_dir}/v{current}.md)" in text
     assert "[v0.2.0 Release Notes](docs/releases/v0.2.0.md)" in readme
     assert "[v0.2.0 Release Notes](docs/releases/v0.2.0.md)" in readme_cn
     assert "[v0.2.0 Release Notes](releases/v0.2.0.md)" in docs_index

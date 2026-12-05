@@ -2,35 +2,57 @@
 
 # Decision Research Agent
 
-Decision Research Agent turns open research questions into source-backed
-research reports. Callers can start a run through the CLI or API, observe
-progress, and retrieve a report the backend has confirmed deliverable. The local
-research workspace at `/` offers the same flow from a blank question editor.
+Decision Research Agent helps a team decide what to test after a site
+investigation. Import interview notes, observations, or a sample table. Check the
+original passages and numbers, compare workflow changes with a possible AI
+approach, and save a working draft for the next discussion. The project owner
+edits the draft and decides what the team will do.
 
-The offline example report starts with a support team deciding whether to pilot an
-internal knowledge assistant or let an Agent handle refunds. It presents the
-recommendation, compares both options, connects supporting materials to
-individual findings, and provides the full report.
+[Browse the read-only walkthrough](https://itao-ai.github.io/decision-research-agent/)
+or follow the [sample case and materials](examples/fieldwork/diagnosis-demo/README.md).
+The fictional workshop example uses four return records to build a plan for
+the next shift, including what to measure when the queue time is missing.
+Run the workbench locally to import your own records.
 
-The deterministic Static Demo uses bundled synthetic material, needs no API
-key, and does not represent results from a real customer. Callers can run real
-research tasks through the CLI or API.
+![Opportunity Diagnosis workspace with imported records and a saved draft](docs/assets/diagnosis/workspace.png)
+
+## Try Opportunity Diagnosis locally
+
+Use Python 3.11 and Node.js 22.22.2+ within 22.x or 24.15.0+ within 24.x.
+From the root of the release source or a checkout:
+
+```sh
+python3.11 -m venv .venv
+. .venv/bin/activate
+python -m pip install --no-deps --requirement constraints.txt
+npm --prefix frontend ci
+npm --prefix frontend run build
+PYTHON_DOTENV_DISABLED=1 python -m fieldwork.web \
+  --root output/fieldwork-diagnosis --port 7226
+```
+
+1. Open [Opportunity Diagnosis](http://127.0.0.1:7226/fieldwork/diagnosis),
+   create a project, and import the sample notes and CSV or your own files.
+2. Use **回读来源** to read a passage or CSV row. Write or edit the recommendation
+   in **我的工作稿**, then save and copy it. Restart with the same state directory
+   to recover the saved draft and material history.
+3. For PDF pages, install a compatible MKE CLI and approve local text-layer
+   processing. For model proposals, configure one explicit destination and
+   grant the versions it may use. For public methods research, configure a
+   separate native Research service and confirm the question you intend to send.
+   [PDF, model, and Research setup](docs/operations/fieldwork-local.md)
+
+The local steps above work without credentials. Dependency installation uses
+the package registries. Model proposals and public research are optional,
+separately configured paths. [How diagnosis, source access, and draft ownership work](docs/architecture.md#opportunity-diagnosis)
 
 ## Fieldwork workbench
 
-Fieldwork uses a fictional equipment-service pilot to demonstrate a local
-business change review. Upload a text-layer PDF, inspect the proposal and
-its source quotations, then confirm the decision and revisit the versioned
-deliverables. Start with the bundled credential-free replay, or use an
-installed MKE CLI to read the paired work order and customer reply and
-practice task registration and feedback with a local test table.
-
-From a confirmed after-sales action, open a supplemental research draft.
-Review the public questions before sending them to the separate Research
-service. The action keeps cited research findings, project facts and the
-operator's recorded judgment available for review.
-
-![Fieldwork overview after confirming the fictional pilot's V2 plan](docs/assets/fieldwork/overview.jpg)
+The existing `/fieldwork` replay uses a fictional equipment-service pilot to
+demonstrate PDF evidence, change review, manual confirmation, and versioned
+deliverables. A paired after-sales exercise uses an installed MKE CLI and a
+local test table. The existing Research Console at `/` supports open research
+questions, with native results also available through the CLI and API.
 
 - [Start the credential-free Fieldwork replay](docs/operations/fieldwork-local.md#start-the-credential-free-replay)
 - [Practice the after-sales workflow with installed MKE and a local test table](docs/operations/fieldwork-after-sales.md)
@@ -81,13 +103,13 @@ credentials. It sends no request to the Decision Research Agent backend.
 
 ## Releases
 
-The v0.2.0 source adds the local Fieldwork workbench, the after-sales workflow,
-and supplemental research. Its scope and reproduction steps are in the
-[v0.2.0 release notes](docs/releases/v0.2.0.md).
-GitHub provides the published stable version and its source assets.
-[Latest stable release](https://github.com/iTao-AI/decision-research-agent/releases/latest)
+The v0.2.1 source adds Opportunity Diagnosis for post-investigation
+work. See the [v0.2.1 release notes](docs/releases/v0.2.1.md) for its scope and
+reproduction steps. GitHub lists the published stable version and its source
+assets. [Latest stable release](https://github.com/iTao-AI/decision-research-agent/releases/latest)
 
-The previous release retains its tagged source and publication history.
+The v0.2.0 source introduced the earlier Fieldwork workflows.
+[v0.2.0 release notes](docs/releases/v0.2.0.md) ·
 [v0.1.9 on GitHub](https://github.com/iTao-AI/decision-research-agent/releases/tag/v0.1.9)
 
 ## Research Delivery Flow
@@ -611,6 +633,7 @@ decision while canonical episode hold decisions remain historical evidence.
 - [Secure Local Runtime v1 Proof](docs/evidence/secure-local-runtime-v1.md)
 - [Secure Local Runtime Operations](docs/operations/secure-local-runtime.md)
 - [Talent Hiring Signal Benchmark v1](benchmarks/talent-hiring-signal-v1/README.md)
+- [v0.2.1 Release Notes](docs/releases/v0.2.1.md)
 - [v0.2.0 Release Notes](docs/releases/v0.2.0.md)
 - [v0.1.9 Release Notes](docs/releases/v0.1.9.md)
 - [v0.1.8 Release Notes](docs/releases/v0.1.8.md)

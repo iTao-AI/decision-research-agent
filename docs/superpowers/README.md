@@ -19,6 +19,12 @@ solely because they are complete.
 Private rationale, raw prompts, transcripts, local paths, generated review
 artifacts, and tool-specific restore data never belong in this directory.
 
+## Opportunity diagnosis
+
+- [v0.2.1 release scope and verification](../releases/v0.2.1.md)
+- [Implementation and framework decisions](plans/2026-12-04-fieldwork-opportunity-diagnosis.md)
+- [Fieldwork authorization and evidence](../decisions/fieldwork-local-authority.md)
+
 ## v0.2.0 Source Release Notes
 
 - [Release notes](../releases/v0.2.0.md)

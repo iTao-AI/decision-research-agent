@@ -4,6 +4,23 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-05
+
+### Fieldwork opportunity diagnosis
+
+- Start a project from field notes and small tables. Review a proposed business
+  diagnosis against exact passages, rows, calculations and authorized local MKE
+  pages. Edit the working brief, then reopen it after a correction arrives.
+- Scope private model access to the chosen destination and material or draft
+  revisions. Show which saved draft was in scope for a suggestion and flag
+  later edits. Official DeepSeek uses Flash.
+- Review a separate public research question in the project. The original
+  Research service returns native findings and citations for an operator to use
+  in the brief. Recover an accepted request by its receipt in the original
+  store after an acknowledgement is lost.
+- Explore the [credential-free walkthrough](examples/fieldwork/diagnosis-demo/README.md)
+  or follow the [operator guide](docs/operations/fieldwork-local.md).
+
 ## [0.2.0] - 2026-12-02
 
 ### Local Fieldwork

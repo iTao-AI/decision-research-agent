@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 from fieldwork.analysis import DeepSeekAnalysis, ReplayAnalysis
+from fieldwork.diagnosis_discovery import DiscoveryConflict, MAX_BUNDLE_BYTES, MAX_INITIAL_MATERIALS
 from fieldwork.mke import MkeEvidence
 from fieldwork.replay import FrozenEvidence
 from fieldwork.service import FieldworkError, FieldworkService
@@ -40,8 +41,8 @@ def _local_target(value: str):
     return None
 
 
-def _fail(code: str, message: str, status: int):
-    return JSONResponse({"detail": {"code": code, "message": message}}, status_code=status)
+def _fail(code: str, message: str, status: int, **context):
+    return JSONResponse({"detail": {"code": code, "message": message, **context}}, status_code=status)
 
 
 async def _bounded_body(request: Request, limit: int) -> bytes:
@@ -179,6 +180,8 @@ def create_app(
 
     @app.exception_handler(FieldworkError)
     async def fieldwork_error(_request, error):
+        if isinstance(error, DiscoveryConflict):
+            return _fail(error.code, error.message, error.status, latest_revision=error.latest_revision)
         return _fail(error.code, error.message, error.status)
 
     @app.get(_BASE)
@@ -351,6 +354,14 @@ def _mount_diagnosis(app, diagnosis, research, jobs):
         data = await _json(request, {"title"})
         return with_research_destination(diagnosis.create(data.get("title")))
 
+    @app.post(_DIAGNOSIS + "/intake", status_code=201)
+    async def cold_intake(request: Request):
+        data = await _json(request, {"key", "title", "notes", "materials"},
+                           limit=MAX_INITIAL_MATERIALS * MAX_TEXT_BYTES * 6 + 8192)
+        result = await run_in_threadpool(diagnosis.cold_intake, _identifier(data.get("key")),
+                                         data.get("title"), data.get("notes"), data.get("materials"))
+        return {**result, "project": with_research_destination(result["project"])}
+
     @app.get(base)
     def get_project(project_id: str):
         return with_research_destination(diagnosis.view(_identifier(project_id)))
@@ -404,25 +415,28 @@ def _mount_diagnosis(app, diagnosis, research, jobs):
         cancel_jobs(cancelled)
         return view
 
-    async def execute(project, identity):
+    async def execute(project, identity, *, discovery):
         try:
-            await asyncio.wait_for(diagnosis.execute(project, identity), timeout=300)
+            await asyncio.wait_for(diagnosis.execute(project, identity, discovery=discovery), timeout=300)
         except TimeoutError:
-            diagnosis.fail(project, identity, "diagnosis_timeout")
+            diagnosis.fail(project, identity, "diagnosis_timeout", discovery=discovery)
         except asyncio.CancelledError:
-            diagnosis.fail(project, identity, "service_interrupted", status="interrupted")
+            diagnosis.fail(project, identity, "service_interrupted", status="interrupted", discovery=discovery)
             raise
+
+    def dispatch(project_id, intent, *, discovery=False):
+        if intent.created:
+            job = asyncio.create_task(execute(project_id, intent.id, discovery=discovery))
+            jobs[intent.id] = job
+            job.add_done_callback(lambda _job: jobs.pop(intent.id, None))
+        return intent.response
 
     @app.post(base + "/runs", status_code=202)
     async def start(project_id: str, request: Request):
         data = await _json(request, {"key", "question", "destination"}, limit=32 * 1024)
         project_id = _identifier(project_id)
         intent = diagnosis.start(project_id, _identifier(data.get("key")), data.get("question"), data.get("destination"))
-        if intent.created:
-            job = asyncio.create_task(execute(project_id, intent.id))
-            jobs[intent.id] = job
-            job.add_done_callback(lambda _job: jobs.pop(intent.id, None))
-        return intent.response
+        return dispatch(project_id, intent)
 
     @app.post(base + "/runs/{identity}/cancel")
     async def cancel(project_id: str, identity: str):
@@ -430,6 +444,45 @@ def _mount_diagnosis(app, diagnosis, research, jobs):
         if run["status"] == "cancelled":
             cancel_jobs((run["id"],))
         return run
+
+    @app.get(base + "/world-model")
+    def get_world_model(project_id: str, revision: int | None = None):
+        return diagnosis.discovery_view(_identifier(project_id), revision)
+
+    @app.put(base + "/world-model")
+    async def save_world_model(project_id: str, request: Request):
+        data = await _json(request, {"revision", "world_model", "interview_kit", "candidate_run_id"},
+                           limit=MAX_BUNDLE_BYTES * 6 + 4096)
+        candidate = data.get("candidate_run_id")
+        return await run_in_threadpool(
+            diagnosis.save_discovery, _identifier(project_id), data.get("revision"), data.get("world_model"),
+            data.get("interview_kit"), _identifier(candidate) if candidate is not None else None,
+        )
+
+    @app.post(base + "/world-model/synthesize", status_code=202)
+    async def synthesize(project_id: str, request: Request):
+        data = await _json(request, {"key", "question", "revision", "destination"}, limit=32 * 1024)
+        project_id = _identifier(project_id)
+        intent = diagnosis.start_discovery(project_id, _identifier(data.get("key")), data.get("revision"),
+                                           data.get("question"), data.get("destination"))
+        return dispatch(project_id, intent, discovery=True)
+
+    @app.post(base + "/world-model/runs/{identity}/cancel")
+    async def cancel_discovery(project_id: str, identity: str):
+        run = diagnosis.cancel(_identifier(project_id), _identifier(identity), discovery=True)
+        if run["status"] == "cancelled":
+            cancel_jobs((run["id"],))
+        return run
+
+    @app.get(base + "/interview-kit")
+    def get_interview_kit(project_id: str, revision: int | None = None):
+        return diagnosis.discovery_view(_identifier(project_id), revision, interview_only=True)
+
+    @app.put(base + "/interview-kit")
+    async def save_interview_kit(project_id: str, request: Request):
+        data = await _json(request, {"revision", "interview_kit"}, limit=MAX_BUNDLE_BYTES * 6 + 4096)
+        return await run_in_threadpool(diagnosis.save_discovery, _identifier(project_id), data.get("revision"),
+                                       None, data.get("interview_kit"), interview_only=True)
 
     @app.get(base + "/research")
     def research_history(project_id: str):

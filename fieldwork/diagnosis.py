@@ -3,6 +3,7 @@
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 import fcntl
+from hashlib import sha256
 import json
 from pathlib import Path
 import re
@@ -10,8 +11,12 @@ import sqlite3
 import unicodedata
 from uuid import uuid4
 
+from fieldwork.diagnosis_discovery import (
+    DEFAULT_QUESTION, DISCOVERY_SCHEMA, MAX_INITIAL_MATERIALS, DiscoveryConflict,
+    check_revision, parse_bundle, read_revision, revision_number, world_diff,
+)
 from fieldwork.diagnosis_evidence import (
-    anchors, calculation_anchor, parse_material, pdf_material, source_detail, validated_text,
+    MAX_TEXT_BYTES, anchors, calculation_anchor, parse_material, pdf_material, source_detail, validated_text,
 )
 from fieldwork.service import FieldworkError
 from fieldwork.store import json_text
@@ -55,6 +60,13 @@ _MAX_RUN_RESPONSE_BYTES = 128 * 1024
 _CITATION_FIELDS = {"material_id", "anchor"}
 _PROPOSAL_FIELDS = ("recommendation", "rationale", "alternatives", "test", "change_notes")
 _USAGE_FIELDS = ("model_calls", "tool_calls", "input_tokens", "output_tokens", "usage_reported_calls")
+_DIAGNOSIS_RUN = "diagnosis_run"
+_DISCOVERY_RUN = "diagnosis_discovery_run"
+
+
+def _run_table(discovery):
+    # Only these internal constants are interpolated into SQL.
+    return _DISCOVERY_RUN if discovery else _DIAGNOSIS_RUN
 
 
 def _id():
@@ -104,7 +116,7 @@ class DiagnosisWorkspace:
         self.path = self.directory / "workspace.sqlite"
         self.path.touch(mode=0o600, exist_ok=True)
         with self._connect(write=True) as db:
-            db.executescript(_SCHEMA)
+            db.executescript(_SCHEMA + DISCOVERY_SCHEMA)
 
     @contextmanager
     def _connect(self, *, write=False):
@@ -123,7 +135,8 @@ class DiagnosisWorkspace:
             except BlockingIOError:
                 raise RuntimeError("This Fieldwork diagnosis directory already has a running service.") from None
             with self._connect(write=True) as db:
-                db.execute("UPDATE diagnosis_run SET status='interrupted',error='service_restarted' WHERE status='running'")
+                for table in (_DIAGNOSIS_RUN, _DISCOVERY_RUN):
+                    db.execute(f"UPDATE {table} SET status='interrupted',error='service_restarted' WHERE status='running'")
             yield
 
     @staticmethod
@@ -150,8 +163,9 @@ class DiagnosisWorkspace:
         return row
 
     @staticmethod
-    def _run(db, project, identity):
-        row = db.execute("SELECT * FROM diagnosis_run WHERE project=? AND id=?",
+    def _run(db, project, identity, *, discovery=False):
+        table = _run_table(discovery)
+        row = db.execute(f"SELECT * FROM {table} WHERE project=? AND id=?",
                          (project, identity)).fetchone()
         if row is None:
             raise FieldworkError("run_not_found", "找不到这个项目的诊断。", 404)
@@ -163,11 +177,50 @@ class DiagnosisWorkspace:
 
     def create(self, title):
         title = validated_text(title, "项目名", 100).strip()
-        project, draft = _id(), _id()
         with self._connect(write=True) as db:
-            db.execute("INSERT INTO diagnosis_project VALUES (?,?,?)", (project, title, draft))
-            db.execute("INSERT INTO diagnosis_draft (id,project,text,sources) VALUES (?,?,'','[]')", (draft, project))
+            project = self._create_project(db, title)
         return self.view(project)
+
+    @staticmethod
+    def _create_project(db, title):
+        project, draft = _id(), _id()
+        db.execute("INSERT INTO diagnosis_project VALUES (?,?,?)", (project, title, draft))
+        db.execute("INSERT INTO diagnosis_draft (id,project,text,sources) VALUES (?,?,'','[]')", (draft, project))
+        return project
+
+    def cold_intake(self, key, title, notes, materials):
+        suggested_title = "待研判的新业务" if title is None else validated_text(title, "项目名", 100).strip()
+        if materials is None:
+            materials = []
+        if not isinstance(materials, list) or len(materials) > MAX_INITIAL_MATERIALS:
+            raise FieldworkError("invalid_intake", "请核对首批材料数量。", 422)
+        entries = []
+        if notes is not None:
+            note = validated_text(notes, "现场记录", MAX_TEXT_BYTES, empty=True)
+            if note.strip():
+                entries.append(("现场收件记录", "text", parse_material("text", note)))
+        for item in materials:
+            if not isinstance(item, dict) or set(item) != {"title", "kind", "content"}:
+                raise FieldworkError("invalid_intake", "请使用带标题和类型的文本或 CSV 材料。", 422)
+            material_title = validated_text(item["title"], "资料名", 120).strip()
+            entries.append((material_title, item["kind"], parse_material(item["kind"], item["content"])))
+        if not 1 <= len(entries) <= MAX_INITIAL_MATERIALS:
+            raise FieldworkError("invalid_intake", "请提供一至六份材料，现场记录计作一份。", 422)
+        fingerprint = sha256(json_text([suggested_title, entries]).encode()).hexdigest()
+        with self._connect(write=True) as db:
+            existing = db.execute("SELECT fingerprint,project FROM diagnosis_intake WHERE key=?", (key,)).fetchone()
+            if existing is not None:
+                if existing["fingerprint"] != fingerprint:
+                    raise _conflict("收件编号已用于另一份提交。")
+                project = existing["project"]
+            else:
+                project = self._create_project(db, suggested_title)
+                db.executemany("""
+                    INSERT INTO diagnosis_material (id,project,title,kind,data,active,version)
+                    VALUES (?,?,?,?,?,1,1)
+                    """, [(_id(), project, title, kind, json_text(data)) for title, kind, data in entries])
+                db.execute("INSERT INTO diagnosis_intake VALUES (?,?,?)", (key, fingerprint, project))
+        return {"project": self.view(project), "suggested_title": suggested_title, "initial_world_model": None}
 
     def _context(self, db, project):
         info = self._project(db, project)
@@ -204,6 +257,82 @@ class DiagnosisWorkspace:
                     "draft": self._draft_view(db, self._draft(db, project, info["head"])),
                     "latest_proposal": next(iter(proposals), None), "proposals": proposals,
                     "runs": [_run_view(row) for row in runs]}
+
+    def discovery_view(self, project, revision=None, *, interview_only=False):
+        with self._connect() as db:
+            self._project(db, project)
+            confirmed = read_revision(db, project, revision)
+            if revision is not None:
+                if interview_only:
+                    return {key: confirmed[key] for key in ("revision", "interview_kit", "candidate_run_id")}
+                return confirmed
+            current = confirmed["revision"] if confirmed is not None else 0
+            runs = db.execute("""
+                SELECT * FROM diagnosis_discovery_run WHERE project=? ORDER BY rowid DESC LIMIT 50
+                """, (project,)).fetchall()
+            latest = db.execute("""
+                SELECT * FROM diagnosis_discovery_run WHERE project=? AND status='ready'
+                ORDER BY rowid DESC LIMIT 1
+                """, (project,)).fetchone()
+            candidate = None
+            if latest is not None:
+                candidate = json.loads(latest["proposal"])
+                basis = json.loads(latest["basis"])
+                active = [row["id"] for row in db.execute(
+                    "SELECT id FROM diagnosis_material WHERE project=? AND active=1 ORDER BY rowid", (project,)
+                )]
+                candidate["stale"] = candidate["base_revision"] != current
+                candidate["materials_changed"] = active != basis["material_inventory"]
+                candidate["authorization_changed"] = self.destination != latest["destination"] or any(
+                    (source := self._material(db, project, identity))["grant_id"] != granted
+                    or source["destination"] != latest["destination"]
+                    for identity, granted in basis["materials"].items()
+                )
+            if interview_only:
+                if confirmed is not None:
+                    confirmed = {key: confirmed[key] for key in ("revision", "interview_kit", "candidate_run_id")}
+                if candidate is not None:
+                    candidate = {key: candidate[key] for key in (
+                        "run_id", "base_revision", "interview_kit", "stale", "materials_changed", "authorization_changed",
+                    )}
+            return {"revision": current, "confirmed": confirmed, "candidate": candidate,
+                    "runs": [_run_view(row) for row in runs]}
+
+    def save_discovery(self, project, revision, world, kit, candidate_id=None, *, interview_only=False):
+        revision = revision_number(revision)
+        with self._connect() as db:
+            self._project(db, project)
+            current = read_revision(db, project)
+            check_revision(current, revision)
+            if interview_only:
+                if current is None:
+                    raise FieldworkError("world_model_required", "请先保存访谈提纲对应的业务脉络。", 409)
+                world = current["world_model"]
+                candidate_id = current["candidate_run_id"]
+            elif candidate_id is not None:
+                run = self._run(db, project, candidate_id, discovery=True)
+                if run["status"] != "ready":
+                    raise FieldworkError("discovery_candidate_unavailable", "所选运行尚无可采纳的候选。", 409)
+                if revision != json.loads(run["basis"])["discovery_revision"]:
+                    raise DiscoveryConflict(revision)
+        bundle = parse_bundle({"world_model": world, "interview_kit": kit})
+        refs = bundle.locators()
+        # Read resolved anchors outside the write transaction. Old versions are
+        # immutable, and the revision is checked again before saving.
+        for material_id, anchor in sorted(refs):
+            self.source(project, material_id, anchor)
+        transcripts = {group.linked_transcript_material_id for group in bundle.interview_kit.groups
+                       if group.linked_transcript_material_id is not None}
+        with self._connect(write=True) as db:
+            check_revision(read_revision(db, project), revision)
+            for identity in transcripts:
+                if self._material(db, project, identity)["kind"] != "text":
+                    raise FieldworkError("invalid_transcript", "访谈转写须关联本项目的文本版本。", 422)
+            payload = {**bundle.model_dump(mode="json"), "candidate_run_id": candidate_id,
+                       "based_on_material_ids": sorted(transcripts | {identity for identity, _ in refs})}
+            db.execute("INSERT INTO diagnosis_discovery_revision VALUES (?,?,?)",
+                       (project, revision + 1, json_text(payload)))
+        return {"revision": revision + 1, **payload}
 
     def _replacement(self, db, project, replaces):
         if replaces is None:
@@ -367,25 +496,39 @@ class DiagnosisWorkspace:
 
     def _fence_runs(self, db, project, *, material=None, draft=False):
         cancelled = []
-        for row in db.execute("SELECT * FROM diagnosis_run WHERE project=? AND status='running'", (project,)):
-            basis = json.loads(row["basis"])
-            if material in basis["materials"] or (draft and basis["draft_access"]):
-                db.execute("UPDATE diagnosis_run SET status='cancelled',error='access_revoked' WHERE id=?", (row["id"],))
-                cancelled.append(row["id"])
+        for table in (_DIAGNOSIS_RUN, _DISCOVERY_RUN):
+            for row in db.execute(f"SELECT * FROM {table} WHERE project=? AND status='running'", (project,)):
+                basis = json.loads(row["basis"])
+                if material in basis["materials"] or (draft and basis["draft_access"]):
+                    db.execute(f"UPDATE {table} SET status='cancelled',error='access_revoked' WHERE id=?", (row["id"],))
+                    cancelled.append(row["id"])
         return cancelled
 
-    def start(self, project, key, question, destination):
+    def start_discovery(self, project, key, revision, question, destination):
+        return self.start(project, key, DEFAULT_QUESTION if question is None else question, destination,
+                          discovery_revision=revision_number(revision))
+
+    def start(self, project, key, question, destination, *, discovery_revision=None):
         question = validated_text(question, "诊断问题", 4096).strip()
+        discovery = discovery_revision is not None
+        table = _run_table(discovery)
         with self._connect(write=True) as db:
-            info, materials, runs = self._context(db, project)
-            existing = db.execute("SELECT * FROM diagnosis_run WHERE project=? AND key=?", (project, key)).fetchone()
+            info = self._project(db, project)
+            existing = db.execute(f"SELECT * FROM {table} WHERE project=? AND key=?", (project, key)).fetchone()
             if existing is not None:
-                if (existing["question"], existing["destination"]) != (question, destination):
-                    raise _conflict("该诊断请求编号已用于另一条问题或目的地。")
+                if ((existing["question"], existing["destination"]) != (question, destination)
+                        or (discovery and json.loads(existing["basis"])["discovery_revision"] != discovery_revision)):
+                    raise _conflict("该请求编号已用于另一条问题、目的地或修订。")
                 return RunIntent(existing["id"], _run_view(existing), False)
             self._require_destination(destination)
-            if any(row["status"] == "running" for row in runs):
+            if discovery:
+                if not callable(getattr(self.runner, "synthesize", None)):
+                    raise FieldworkError("discovery_unavailable", "当前本机服务未配置业务脉络生成。", 503)
+                check_revision(read_revision(db, project), discovery_revision)
+            if any(db.execute(f"SELECT 1 FROM {kind} WHERE project=? AND status='running'", (project,)).fetchone()
+                   for kind in (_DIAGNOSIS_RUN, _DISCOVERY_RUN)):
                 raise _conflict("此项目已有诊断在运行。")
+            materials = db.execute("SELECT * FROM diagnosis_material WHERE project=? ORDER BY rowid", (project,)).fetchall()
             granted = [row for row in materials if row["destination"] == destination and row["grant_id"]]
             if not granted:
                 raise FieldworkError("source_grant_required", "请先为至少一份资料授权当前模型目的地。", 422)
@@ -397,16 +540,20 @@ class DiagnosisWorkspace:
             omission = [{"material_id": row["id"], "title": row["title"],
                          "reason": "selection_limit" if row in granted else "not_authorized"}
                         for row in materials if row["id"] not in inputs]
-            draft = self._draft(db, project, info["head"])
-            has_draft = (bool(draft["grant_id"]) and draft["destination"] == destination
-                         and set(json.loads(draft["sources"])).issubset(inputs))
-            if draft["text"].strip() and not has_draft:
-                omission.append({"reason": "draft_not_authorized"})
-            prior = next((row for row in runs if row["status"] == "ready"), None)
+            has_draft = False
             prior_id = None
             draft_access = {}
-            if has_draft:
-                draft_access[draft["id"]] = draft["grant_id"]
+            if not discovery:
+                draft = self._draft(db, project, info["head"])
+                has_draft = (bool(draft["grant_id"]) and draft["destination"] == destination
+                             and set(json.loads(draft["sources"])).issubset(inputs))
+                if has_draft:
+                    draft_access[draft["id"]] = draft["grant_id"]
+                elif draft["text"].strip():
+                    omission.append({"reason": "draft_not_authorized"})
+            prior = db.execute(f"""
+                SELECT * FROM {table} WHERE project=? AND status='ready' ORDER BY rowid DESC LIMIT 1
+                """, (project,)).fetchone()
             if prior is not None:
                 # A proposal may contain paraphrases of every input its model was allowed to read.
                 former = json.loads(prior["basis"])
@@ -419,14 +566,17 @@ class DiagnosisWorkspace:
                 else:
                     omission.append({"reason": "prior_context_not_authorized"})
             identity = _id()
-            basis = {"materials": inputs, "order": list(inputs), "draft": draft["id"], "allow_draft": has_draft,
+            basis = {"materials": inputs, "order": list(inputs), "draft": info["head"], "allow_draft": has_draft,
                      "active_materials": [row["id"] for row in selected if row["active"]],
                      "draft_access": draft_access, "prior": prior_id, "omitted": omission}
-            db.execute("""
-                INSERT INTO diagnosis_run (id,project,key,question,destination,basis,status)
+            if discovery:
+                basis["discovery_revision"] = discovery_revision
+                basis["material_inventory"] = [row["id"] for row in materials if row["active"]]
+            db.execute(f"""
+                INSERT INTO {table} (id,project,key,question,destination,basis,status)
                 VALUES (?,?,?,?,?,?,'running')
                 """, (identity, project, key, question, destination, json_text(basis)))
-            return RunIntent(identity, _run_view(self._run(db, project, identity)), True)
+            return RunIntent(identity, _run_view(self._run(db, project, identity, discovery=discovery)), True)
 
     def _draft_permission(self, db, project, identity, grant, destination):
         draft = self._draft(db, project, identity)
@@ -466,12 +616,12 @@ class DiagnosisWorkspace:
                 "runtime": {field: usage[field] for field in _USAGE_FIELDS
                             if isinstance(usage, dict) and type(usage.get(field)) is int and usage[field] >= 0}}
 
-    async def execute(self, project, identity):
+    async def execute(self, project, identity, *, discovery=False):
         read_log = []
         tool_bytes = 0
         try:
             with self._connect() as db:
-                run = self._run(db, project, identity)
+                run = self._run(db, project, identity, discovery=discovery)
                 basis = json.loads(run["basis"])
                 self._assert_access(db, project, run, basis)
                 materials = {key: self._material(db, project, key) for key in basis["order"]}
@@ -483,12 +633,14 @@ class DiagnosisWorkspace:
                 human = self._draft(db, project, basis["draft"])["text"] if basis["allow_draft"] else None
                 prior = None
                 if basis["prior"]:
-                    prior = json.loads(self._run(db, project, basis["prior"])["proposal"])
-                    prior = {key: prior[key] for key in (*_PROPOSAL_FIELDS, "citations")}
+                    earlier = self._run(db, project, basis["prior"], discovery=discovery)
+                    prior = json.loads(earlier["proposal"])
+                    fields = ("world_model", "interview_kit") if discovery else (*_PROPOSAL_FIELDS, "citations")
+                    prior = {key: prior[key] for key in fields}
 
             def check_access():
                 with self._connect() as db:
-                    self._assert_access(db, project, self._run(db, project, identity), basis)
+                    self._assert_access(db, project, self._run(db, project, identity, discovery=discovery), basis)
 
             def read_source(material_id, anchor):
                 nonlocal tool_bytes
@@ -518,24 +670,50 @@ class DiagnosisWorkspace:
                     return {"error": error.code}
                 return read_source(material_id, anchor)
 
-            result = await self.runner.run(run["question"], manifests, human, prior,
-                                           read_source=read_source, calculate=calculate, check_access=check_access)
+            tools = {"read_source": read_source, "calculate": calculate, "check_access": check_access}
+            if discovery:
+                result = await self.runner.synthesize(run["question"], manifests, prior, **tools)
+            else:
+                result = await self.runner.run(run["question"], manifests, human, prior, **tools)
             if isinstance(result, dict) and "observed_citations" in result:
                 observed = {(ref["material_id"], ref["anchor"]) for ref in result["observed_citations"]}
                 read_log = [ref for ref in read_log if (ref["material_id"], ref["anchor"]) in observed]
-            proposal = self._check_proposal(result, read_log)
-            self._finish(project, identity, basis, proposal, read_log, manifests)
+            proposal = self._check_discovery(result, read_log) if discovery else self._check_proposal(result, read_log)
+            self._finish(project, identity, basis, proposal, read_log, manifests, discovery=discovery, prior=prior)
         except Exception as error:
             # External/tool errors can contain private text, request data, or local paths.
             from fieldwork.diagnosis_runtime import DiagnosisFailure
 
             safe = {"diagnosis_model_limit", "diagnosis_tool_limit", "diagnosis_timeout", "diagnosis_output_limit",
                     "diagnosis_proposal_invalid",
-                    "diagnosis_citation_unobserved", "diagnosis_citation_missing", "diagnosis_private_debug_enabled"}
+                    "diagnosis_citation_unobserved", "diagnosis_citation_missing", "diagnosis_private_debug_enabled",
+                    "invalid_discovery_bundle"}
             code = error.code if isinstance(error, DiagnosisFailure) and error.code in safe else "diagnosis_failed"
-            self.fail(project, identity, code)
+            self.fail(project, identity, code, discovery=discovery)
 
-    def _finish(self, project, identity, basis, proposal, read_log, manifests):
+    @staticmethod
+    def _check_discovery(output, read_log):
+        from fieldwork.diagnosis_runtime import DiagnosisFailure
+
+        if not isinstance(output, dict):
+            raise DiagnosisFailure("invalid_discovery_bundle")
+        try:
+            bundle = parse_bundle({key: output.get(key) for key in ("world_model", "interview_kit")})
+        except FieldworkError:
+            raise DiagnosisFailure("invalid_discovery_bundle") from None
+        if any(group.completed or group.linked_transcript_material_id for group in bundle.interview_kit.groups):
+            raise DiagnosisFailure("invalid_discovery_bundle")
+        inspected = {(ref["material_id"], ref["anchor"]) for ref in read_log}
+        if not inspected:
+            raise DiagnosisFailure("diagnosis_citation_missing")
+        if not bundle.locators() <= inspected:
+            raise DiagnosisFailure("diagnosis_citation_unobserved")
+        usage = output.get("runtime")
+        return {**bundle.model_dump(mode="json"),
+                "runtime": {key: usage[key] for key in _USAGE_FIELDS
+                            if isinstance(usage, dict) and type(usage.get(key)) is int and usage[key] >= 0}}
+
+    def _finish(self, project, identity, basis, proposal, read_log, manifests, *, discovery, prior):
         read_count = {}
         for ref in read_log:
             read_count.setdefault(ref["material_id"], set()).add(ref["anchor"])
@@ -548,26 +726,38 @@ class DiagnosisWorkspace:
                 reason = "rows_summarized" if row["kind"] == "csv" and summarized else "uninspected"
                 omitted.append({"material_id": row["id"], "title": row["title"], "reason": reason,
                                 "count": anchors_left})
+        table = _run_table(discovery)
         with self._connect(write=True) as db:
-            run = self._run(db, project, identity)
+            run = self._run(db, project, identity, discovery=discovery)
             self._assert_access(db, project, run, basis)
-            result = {**proposal, "id": identity, "question": run["question"], "destination": self.destination,
-                      "draft_revision": basis["draft"], "previous_proposal_id": basis["prior"],
-                      "source_material_ids": basis["order"], "read_log": read_log, "omitted": omitted}
-            db.execute("UPDATE diagnosis_run SET proposal=?,status='ready' WHERE id=? AND status='running'",
+            if discovery:
+                revision = basis["discovery_revision"]
+                previous = read_revision(db, project, revision) if revision > 0 else prior
+                result = {**proposal, "run_id": identity, "base_revision": revision,
+                          "previous_candidate_run_id": basis["prior"], "read_log": read_log,
+                          "based_on_material_ids": list(dict.fromkeys(ref["material_id"] for ref in read_log)),
+                          "omitted": omitted,
+                          "diff": world_diff(previous["world_model"] if previous else None, proposal["world_model"])}
+            else:
+                result = {**proposal, "id": identity, "question": run["question"], "destination": self.destination,
+                          "draft_revision": basis["draft"], "previous_proposal_id": basis["prior"],
+                          "source_material_ids": basis["order"], "read_log": read_log, "omitted": omitted}
+            db.execute(f"UPDATE {table} SET proposal=?,status='ready' WHERE id=? AND status='running'",
                        (json_text(result), identity))
 
-    def fail(self, project, identity, reason, *, status="failed"):
+    def fail(self, project, identity, reason, *, status="failed", discovery=False):
+        table = _run_table(discovery)
         with self._connect(write=True) as db:
-            db.execute("UPDATE diagnosis_run SET status=?,error=? WHERE project=? AND id=? AND status='running'",
+            db.execute(f"UPDATE {table} SET status=?,error=? WHERE project=? AND id=? AND status='running'",
                        (status, reason, project, identity))
 
-    def cancel(self, project, identity):
+    def cancel(self, project, identity, *, discovery=False):
+        table = _run_table(discovery)
         with self._connect(write=True) as db:
-            self._run(db, project, identity)
-            db.execute("UPDATE diagnosis_run SET status='cancelled',error='operator_cancelled' WHERE id=? AND status='running'",
+            self._run(db, project, identity, discovery=discovery)
+            db.execute(f"UPDATE {table} SET status='cancelled',error='operator_cancelled' WHERE id=? AND status='running'",
                        (identity,))
-            return _run_view(self._run(db, project, identity))
+            return _run_view(self._run(db, project, identity, discovery=discovery))
 
     def validate_research_basis(self, project, revision, question):
         def normalize(value):

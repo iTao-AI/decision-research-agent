@@ -94,6 +94,55 @@ def options(**override):
         **override,
     }
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("already_read", [True, False])
+async def test_business_discovery_uses_native_structure_and_only_visible_evidence(already_read):
+    from fieldwork.diagnosis_runtime import DiagnosisFailure, DiagnosisRunner
+
+    reference = {"material_id": "memo-v1", "anchor": "p-1"}
+    read = call("read_source", reference, "source")
+    bundle = {
+        "world_model": {
+            "suggested_title": "Pickup operations", "summary": "Establish where scheduling stops.",
+            "entities": [], "edges": [],
+            "nodes": [{"id": "pickup", "order": 1, "title": "Late pickup",
+                       "status": "verified", "citations": [reference]}],
+            "hypotheses": [{"id": "dispatch", "statement": "A cutoff may explain missed pickups.",
+                            "disconfirming_check": "Check whether late orders were ready before the cutoff."}],
+        },
+        "interview_kit": {"groups": [{
+            "id": "dispatch", "stakeholder_role": "Shift dispatcher", "target_node_ids": ["pickup"],
+            "questions": [{"id": "last-pickup", "text": "Who received the last exception?",
+                           "why_it_matters": "Separate missed ownership from late preparation."}],
+        }]},
+    }
+
+    def first(messages):
+        assert "BusinessDiscovery" in messages[0].text
+        data = json.loads(messages[-1].text)
+        assert "current_human_draft" not in data
+        assert data["authorized_materials"][0]["id"] == "memo-v1"
+        return AIMessage(content="", tool_calls=[read] if already_read else [read, call("BusinessDiscovery", bundle, "combined")])
+
+    def finish(messages):
+        assert messages[-1].name == "read_source"
+        assert "Pickup waits for a batch." in messages[-1].text
+        return AIMessage(content="", tool_calls=[call("BusinessDiscovery", bundle, "result")])
+
+    model = ScriptedModel(steps=[first, finish])
+    runner = DiagnosisRunner(model, destination="private.example / test-model")
+    available = options()
+    evidence_tools = {key: available[key] for key in ("read_source", "calculate", "check_access")}
+    if already_read:
+        result = await runner.synthesize("Prepare a discovery visit.", SOURCES, None, **evidence_tools)
+        assert result["observed_citations"] == [reference]
+        assert result["interview_kit"]["groups"][0]["completed"] is False
+        assert result["runtime"]["model_calls"] == 2
+        assert model.tools == {"read_file", "read_source", "calculate", "BusinessDiscovery"}
+    else:
+        with pytest.raises(DiagnosisFailure, match="diagnosis_citation_unobserved"):
+            await runner.synthesize("Prepare a discovery visit.", SOURCES, None, **evidence_tools)
+
 
 @pytest.mark.asyncio
 async def test_diagnosis_reads_original_skill_and_grounded_evidence_through_native_tools(monkeypatch):

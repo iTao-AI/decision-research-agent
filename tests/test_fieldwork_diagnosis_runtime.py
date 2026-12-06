@@ -118,9 +118,14 @@ async def test_business_discovery_uses_native_structure_and_only_visible_evidenc
     }
 
     def first(messages):
-        assert "BusinessDiscovery" in messages[0].text
+        instruction = messages[0].text
+        assert "BusinessDiscovery" in instruction
+        assert "Lead the summary with the next decision" in instruction
+        assert "competing explanations" in instruction
+        assert "which earlier judgment changes" in instruction
         data = json.loads(messages[-1].text)
         assert "current_human_draft" not in data
+        assert data["earlier_candidate"] == (bundle if already_read else None)
         assert data["authorized_materials"][0]["id"] == "memo-v1"
         return AIMessage(content="", tool_calls=[read] if already_read else [read, call("BusinessDiscovery", bundle, "combined")])
 
@@ -134,7 +139,7 @@ async def test_business_discovery_uses_native_structure_and_only_visible_evidenc
     available = options()
     evidence_tools = {key: available[key] for key in ("read_source", "calculate", "check_access")}
     if already_read:
-        result = await runner.synthesize("Prepare a discovery visit.", SOURCES, None, **evidence_tools)
+        result = await runner.synthesize("Prepare a discovery visit.", SOURCES, bundle, **evidence_tools)
         assert result["observed_citations"] == [reference]
         assert result["interview_kit"]["groups"][0]["completed"] is False
         assert result["runtime"]["model_calls"] == 2
@@ -198,6 +203,8 @@ async def test_diagnosis_reads_original_skill_and_grounded_evidence_through_nati
 
     def read_skill(messages):
         assert SKILL in messages[0].text
+        assert "lead with the next decision" in messages[0].text
+        assert "what changes and what still holds" in messages[0].text
         assert "Use when an investigation has produced project records" in messages[0].text
         assert "Personal note for this diagnosis." in messages[-1].text
         assert "Earlier test only counted completed cases." in messages[-1].text

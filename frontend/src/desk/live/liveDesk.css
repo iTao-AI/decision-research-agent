@@ -1,0 +1,64 @@
+.dra-live-stack, .dra-live-source {
+  display: grid;
+  gap: .5rem;
+  min-width: 0;
+  font-size: .78rem;
+  overflow-wrap: anywhere;
+}
+.dra-live-stack p, .dra-live-source p { margin: 0; }
+.dra-live-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.dra-live-muted { color: var(--dra-muted); font-size: .73rem; line-height: 1.5; }
+.dra-live-question { justify-content: flex-start; text-align: left; white-space: normal; }
+.dra-live-stack textarea, .dra-live-source select {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--dra-border);
+  border-radius: 7px;
+  background: var(--dra-paper);
+  color: var(--dra-ink);
+  font: inherit;
+  padding: .5rem;
+}
+.dra-live-source table { width: 100%; text-align: left; border-collapse: collapse; }
+.dra-live-source caption { text-align: left; font-weight: 600; }
+.dra-live-source :is(td, th) { padding: .3rem; border-bottom: 1px solid var(--dra-border); }
+.dra-live-source .fd-quote {
+  margin: 0;
+  padding: .6rem;
+  border-left: 2px solid var(--dra-indigo);
+  white-space: pre-wrap;
+  background: var(--dra-indigo-soft);
+}
+.dra-live-source .fd-plain {
+  color: var(--dra-indigo);
+  text-decoration: underline;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+}
+.dra-live-research.fd-shell {
+  color: var(--dra-ink);
+  background: transparent;
+  display: block;
+  min-height: 0;
+  font: inherit;
+  --fd-action: var(--dra-indigo);
+  --fd-paper: var(--dra-paper);
+  --fd-card: var(--dra-paper);
+}
+.dra-right-rail[hidden], .dra-live-research[hidden] { display: none; }
+.dra-live-error {
+  padding: .5rem .9rem;
+  color: var(--dra-amber);
+  background: var(--dra-amber-soft);
+  border-bottom: 1px solid var(--dra-border);
+  font-size: .83rem;
+}
+.dra-live-revision { overflow-wrap: anywhere; }
+.dra-live-left:not([hidden]) { display: contents; }
+.dra-live-surfaces[hidden] { display: none; }
+
+@media (max-width: 650px) {
+  .dra-live-workspace .dra-topbar, .dra-live-workspace .dra-topbar-group { flex-wrap: wrap; }
+  .dra-live-surfaces .dra-surface-tabs { gap: .25rem; }
+}

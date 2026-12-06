@@ -2,15 +2,19 @@
 
 # Decision Research Agent
 
-Decision Research Agent 帮团队在现场调查后决定下一步要验证什么。把访谈纪要、观察记录或样本表带进项目，核对原句和数字，比较流程改动与可行的 AI 方案，把判断保存为下次沟通可用的工作稿。项目负责人编辑稿件并决定正式业务安排。
+DRA 是面向现场交付工程师（FDE）的 Decision Copilot。Fieldwork 把零散现场记录、下一项业务决定和待查证据放在同一个项目案头。需要补充公开方法或行业依据时，按需使用 Decision Research。MKE 为本地项目提供可回查的 PDF 证据。
 
-可以先看[只读导览](https://itao-ai.github.io/decision-research-agent/)，或按[示例和材料](examples/fieldwork/diagnosis-demo/README.md)走一遍。示例用虚构工坊的四条归还记录，把缺失的排队观测变成下一班可以执行的测量计划。导入自己的资料时，使用本地工作台。
+[看在线导览](https://itao-ai.github.io/decision-research-agent/) · [本地运行新版案头](docs/operations/desk-vision-v4.md) · [最新稳定发布](https://github.com/iTao-AI/decision-research-agent/releases/latest)
 
-![业务诊断与机会评估工作台，展示已导入的材料与已保存的工作稿](docs/assets/diagnosis/workspace.png)
+![Vision 案头根据补件更新业务判断，并保留已确认版本供对照](examples/fieldwork/vision-desk-tour/assets/evolved.png)
 
-## 本地试用业务诊断与机会评估
+## 在本地推进一个项目
 
-需要 Python 3.11 和 Node.js 22.22.2 或更高的 22.x 版本，或 24.15.0 或更高的 24.x 版本。进入发布源码或仓库根目录后运行：
+1. 在「接手新业务」放入现场笔记、访谈纪要或样本表。
+2. 授权模型可使用的材料版本，生成围绕下一项业务决定的脉络、竞争解释、证据缺口和分角色访谈提纲。回读依据后确认保存。
+3. 导入补件，对照哪些旧判断改变、哪些仍待核。把值得验证的假设带入机会诊断，编辑、保存和复制工作稿。重新打开项目可接着查原文和继续编辑。
+
+需要 Python 3.11 和 Node.js 22.22.2 或更高的 22.x 版本，或 24.15.0 或更高的 24.x 版本。从发布源码或仓库根目录运行：
 
 ```sh
 python3.11 -m venv .venv
@@ -18,15 +22,17 @@ python3.11 -m venv .venv
 python -m pip install --no-deps --requirement constraints.txt
 npm --prefix frontend ci
 npm --prefix frontend run build
-PYTHON_DOTENV_DISABLED=1 python -m fieldwork.web \
-  --root output/fieldwork-diagnosis --port 7226
+PYTHON_DOTENV_DISABLED=1 LANGSMITH_TRACING=false LANGCHAIN_TRACING_V2=false \
+  python -m fieldwork.web --mode replay --root output/vision-desk --port 7287
 ```
 
-1. 打开[业务诊断工作台](http://127.0.0.1:7226/fieldwork/diagnosis)，新建项目，导入示例纪要和 CSV，或使用自己的资料。
-2. 点击 **回读来源** 核对段落或表格行。在 **我的工作稿** 写下或编辑建议，保存并复制。用同一状态目录重启，可接着查看已保存的工作稿和材料历史。
-3. 处理 PDF 时安装兼容 MKE CLI，并确认允许本地读取文本层。需要模型建议时，配置一个明确的目的地并授权可用版本。需要找公开方法时，配置独立的原生 Research 服务，并确认实际发送的问题。[PDF、模型和 Research 配置](docs/operations/fieldwork-local.md)
+打开[本地 Vision 案头](http://127.0.0.1:7287/desk?view=local)。收件、回读及编辑无需模型凭据。生成建议需配置模型并按版本授权。通过 MKE 读 PDF、或单独确认后发起公开研究的配置见[本地运行指南](docs/operations/fieldwork-local.md)。
 
-完成上述本地流程不需要凭据。安装依赖需要访问软件包仓库。模型建议与公开研究按需单独配置。[诊断、证据和工作稿的边界](docs/architecture.md#opportunity-diagnosis)
+在线导览使用合成业务记录和真实本地界面的截图。本地 `/desk` 仍可体验后续工作阶段的概念演示。长期方向包括主动发现待推进事项与拓展交付闭环。当前工作台由操作者确认业务判断和交接内容。[产品范围](docs/prd.md) · [发布验收证据](docs/evidence/fieldwork-vision-release.md)
+
+## AI Native 研发
+
+项目负责人确定产品方向、范围与阶段验收。Gemini 主导 Vision 前端体验和实现，Codex 负责后端集成、原有 Harness 内的质量修正、回归验证和浏览器验收。发布记录分别呈现模型研判、工程验证和操作者最终取得的工作稿。[研发与验证过程](docs/development/ai-assisted-engineering.md#vision-desk-delivery)
 
 ## Fieldwork 项目工作台
 
@@ -68,12 +74,10 @@ npm run dev -- --host 127.0.0.1
 
 ## 版本发布
 
-v0.2.1 源码新增面向现场调查后的业务诊断与机会评估工作台。
-变更范围与复跑方式见 [v0.2.1 发布说明](docs/releases/v0.2.1.md)。
-已发布的稳定版本及源码可从 GitHub 获取。
-[最新稳定版本](https://github.com/iTao-AI/decision-research-agent/releases/latest)
+v0.2.2 把业务发现、分角色访谈、补件研判和机会诊断接进本地 Vision 案头。
+[v0.2.2 发布说明](docs/releases/v0.2.2.md) · [最新稳定版本](https://github.com/iTao-AI/decision-research-agent/releases/latest)
 
-v0.2.0 源码引入了原有 Fieldwork 流程。
+[v0.2.1 发布说明](docs/releases/v0.2.1.md)记录了现场调查后的初版机会诊断。
 [v0.2.0 发布说明](docs/releases/v0.2.0.md) ·
 [v0.1.9 历史版本](https://github.com/iTao-AI/decision-research-agent/releases/tag/v0.1.9)
 

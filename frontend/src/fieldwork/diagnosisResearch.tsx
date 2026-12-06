@@ -34,6 +34,7 @@ export function DiagnosisResearch({ project, busy, append }: {
   const [working, setWorking] = useState(false);
   const [observationError, setObservationError] = useState("");
   const locked = useRef(false);
+  const outboundBlocked = busy || working;
   const destination = project.research_destination;
   const suggested = project.latest_proposal?.public_question;
   const revision = project.draft.revision;
@@ -46,7 +47,7 @@ export function DiagnosisResearch({ project, busy, append }: {
   useEffect(() => {
     const controller = new AbortController();
     void diagnosisApi.researchIndex(project.id, controller.signal).then(
-      (result) => { if (!controller.signal.aborted) { setRows(result); setObservationError(""); } },
+      (result) => { if (!controller.signal.aborted) { setRows((current) => [...current, ...result.filter((row) => !current.some((entry) => entry.id === row.id))]); setObservationError(""); } },
       (failure: unknown) => { if (!controller.signal.aborted) setObservationError(diagnosisError(failure)); },
     );
     return () => controller.abort();
@@ -110,16 +111,16 @@ export function DiagnosisResearch({ project, busy, append }: {
     <div className="fd-section-head"><h2 id="fd-research-title">公开研究</h2></div>
     {!destination && <p className="fd-muted">隔离研究服务未配置。仍可编辑和保存工作稿。</p>}
     {suggested && <div className="fd-context"><strong>建议核对的公开问题</strong><p className="fd-text">{suggested}</p>
-      {destination && <button type="button" className="fd-secondary" disabled={working || !!pendingIntent}
+      {destination && <button type="button" className="fd-secondary" disabled={outboundBlocked || !!pendingIntent}
         onClick={() => { setQuestion(suggested); setConfirmation(""); }}>使用建议的问题</button>}
     </div>}
     {destination && <form className="fd-form" onSubmit={(event) => {
       event.preventDefault();
-      if (confirmed && outboundQuestion && !working && !pendingIntent) {
+      if (confirmed && outboundQuestion && !outboundBlocked && !pendingIntent) {
         void submit({ key: crypto.randomUUID(), revision, question: outboundQuestion, destination, confirmed: true });
       }
     }}>
-      <label>准备公开研究问题<textarea value={question} rows={3} maxLength={4096} disabled={working || !!pendingIntent}
+      <label>准备公开研究问题<textarea value={question} rows={3} maxLength={4096} disabled={outboundBlocked || !!pendingIntent}
         onChange={(event) => { setQuestion(event.target.value); setConfirmation(""); }} /></label>
       <p className="fd-muted">仅发送下方公开请求。请移除其中的客户身份、项目材料和内部数据。</p>
       <section className="fd-outbound" aria-label="实际外发请求">
@@ -127,14 +128,14 @@ export function DiagnosisResearch({ project, busy, append }: {
         <p><strong>{destination}</strong></p>
         <pre>{JSON.stringify(outbound(outboundQuestion), null, 2)}</pre>
       </section>
-      <label className="fd-check"><input type="checkbox" checked={confirmed} disabled={working || !outboundQuestion || !!pendingIntent}
+      <label className="fd-check"><input type="checkbox" checked={confirmed} disabled={outboundBlocked || !outboundQuestion || !!pendingIntent}
         onChange={(event) => setConfirmation(event.target.checked ? fingerprint : "")} />我已核对外发问题，确认发送</label>
-      <div className="fd-actions"><button type="submit" disabled={working || !confirmed || !!pendingIntent}>提交公开研究</button></div>
+      <div className="fd-actions"><button type="submit" disabled={outboundBlocked || !confirmed || !!pendingIntent}>提交公开研究</button></div>
     </form>}
     {error && <p role="alert" className="fd-error">{error}</p>}
     {pendingIntent && <div className="fd-context">
       <p>提交回执不完整。可用同一问题、关联修订和请求标识恢复。</p>
-      <div className="fd-actions"><button type="button" className="fd-secondary" disabled={working || destination !== pendingIntent.destination}
+      <div className="fd-actions"><button type="button" className="fd-secondary" disabled={outboundBlocked || destination !== pendingIntent.destination}
         onClick={() => void submit(pendingIntent)}>恢复待确认的提交</button>
         <button type="button" className="fd-secondary" disabled={working}
           onClick={() => { setPendingIntent(null); setConfirmation(""); }}>清除待确认请求</button></div>

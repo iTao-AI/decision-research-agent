@@ -182,7 +182,7 @@ export function DiagnosisSourceReader({ project, citation, onRead, onClose }: {
   </WorkspaceDialog>;
 }
 
-function SourceContent({ source, onRead }: { source: Source; onRead: (target: Citation) => void }) {
+export function SourceContent({ source, onRead }: { source: Source; onRead: (target: Citation) => void }) {
   if (source.kind === "text" || source.kind === "pdf") {
     const start = source.kind === "pdf" ? source.page_start : source.line_start;
     const end = source.kind === "pdf" ? source.page_end : source.line_end;

@@ -38,6 +38,7 @@ Directory presence does not confer verification or current release authority.
 
 | Artifact | Boundary |
 |---|---|
+| [Vision Desk release evidence](fieldwork-vision-release.md) | Reviewed public-source cases, a synthetic holdout, and a browser handoff from the v0.2.2 preview. The record separates observed model outcomes from engineering verification. |
 | [real-source-proof.json](real-source-proof.json) | Machine-readable bounded real-source workflow proof and report hashes. |
 | [real-source-proof.md](real-source-proof.md) | Human-readable proof procedure, verification/publication outcome, and explicit limitations. |
 | [bounded-live-producer-v1.json](bounded-live-producer-v1.json) | Machine-readable sanitized record of one bounded DeepSeek producer observation: `completed / not_required / ready`, `supported / accept_draft`, 59 Evidence rows, cited sources from `docs.python.org` and `peps.python.org`, and cost and search cost remain `not_observed`. |

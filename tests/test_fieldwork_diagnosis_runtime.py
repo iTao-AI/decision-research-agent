@@ -94,6 +94,105 @@ def options(**override):
         **override,
     }
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("already_read", [True, False])
+async def test_business_discovery_uses_native_structure_and_only_visible_evidence(already_read):
+    from fieldwork.diagnosis_runtime import DiagnosisFailure, DiagnosisRunner
+
+    reference = {"material_id": "memo-v1", "anchor": "p-1"}
+    read = call("read_source", reference, "source")
+    bundle = {
+        "world_model": {
+            "suggested_title": "Pickup operations", "summary": "Establish where scheduling stops.",
+            "entities": [], "edges": [],
+            "nodes": [{"id": "pickup", "order": 1, "title": "Late pickup",
+                       "status": "verified", "citations": [reference]}],
+            "hypotheses": [{"id": "dispatch", "statement": "A cutoff may explain missed pickups.",
+                            "disconfirming_check": "Check whether late orders were ready before the cutoff."}],
+        },
+        "interview_kit": {"groups": [{
+            "id": "dispatch", "stakeholder_role": "Shift dispatcher", "target_node_ids": ["pickup"],
+            "questions": [{"id": "last-pickup", "text": "Who received the last exception?",
+                           "why_it_matters": "Separate missed ownership from late preparation."}],
+        }]},
+    }
+
+    def first(messages):
+        instruction = messages[0].text
+        assert "BusinessDiscovery" in instruction
+        assert "Lead the summary with the next decision" in instruction
+        assert "competing explanations" in instruction
+        assert "which earlier judgment changes" in instruction
+        data = json.loads(messages[-1].text)
+        assert "current_human_draft" not in data
+        assert data["question"] == "Prepare a discovery visit."
+        brief = data["working_brief"]
+        assert "decision" in brief and "what would change" in brief
+        assert "node IDs" in brief and "evidence already read" in brief
+        assert data["earlier_candidate"] == (bundle if already_read else None)
+        assert data["authorized_materials"][0]["id"] == "memo-v1"
+        return AIMessage(content="", tool_calls=[read] if already_read else [read, call("BusinessDiscovery", bundle, "combined")])
+
+    def finish(messages):
+        assert messages[-1].name == "read_source"
+        assert "Pickup waits for a batch." in messages[-1].text
+        return AIMessage(content="", tool_calls=[call("BusinessDiscovery", bundle, "result")])
+
+    model = ScriptedModel(steps=[first, finish])
+    runner = DiagnosisRunner(model, destination="private.example / test-model")
+    available = options()
+    evidence_tools = {key: available[key] for key in ("read_source", "calculate", "check_access")}
+    if already_read:
+        result = await runner.synthesize("Prepare a discovery visit.", SOURCES, bundle, **evidence_tools)
+        assert result["observed_citations"] == [reference]
+        assert result["interview_kit"]["groups"][0]["completed"] is False
+        assert result["runtime"]["model_calls"] == 2
+        assert model.tools == {"read_file", "read_source", "calculate", "BusinessDiscovery"}
+    else:
+        with pytest.raises(DiagnosisFailure, match="diagnosis_citation_unobserved"):
+            await runner.synthesize("Prepare a discovery visit.", SOURCES, None, **evidence_tools)
+
+
+@pytest.mark.asyncio
+async def test_discovery_schema_repair_names_invalid_fields_without_echoing_values():
+    from fieldwork.diagnosis_runtime import DiagnosisRunner
+
+    reference = {"material_id": "memo-v1", "anchor": "p-1"}
+    node = {"id": "pickup", "order": 1, "title": "Pickup timing",
+            "status": "verified", "citations": [reference]}
+    world = {"suggested_title": "Pickup operations", "summary": "Find the handoff delay.",
+             "entities": [], "edges": [], "nodes": [node], "hypotheses": []}
+    bundle = {"world_model": world, "interview_kit": {"groups": []}}
+    bad_bundle = {**bundle, "world_model": {**world, "nodes": [
+        {**node, "summary": "Value that must not be echoed", "unknown-secret-key": "Another private value"},
+    ]}}
+
+    def revise(messages):
+        feedback = messages[-1]
+        assert isinstance(feedback, ToolMessage) and feedback.name == "BusinessDiscovery"
+        assert "world_model.nodes.0.summary" in feedback.text
+        assert "remove this field" in feedback.text
+        assert "world_model.nodes.0.<unexpected key>" in feedback.text
+        assert "unknown-secret-key" not in feedback.text
+        assert "Value that must not be echoed" not in feedback.text
+        assert "Another private value" not in feedback.text
+        return AIMessage(content="", tool_calls=[call("BusinessDiscovery", bundle, "corrected")])
+
+    model = ScriptedModel(steps=[
+        lambda _: AIMessage(content="", tool_calls=[call("read_source", reference, "source")]),
+        lambda _: AIMessage(content="", tool_calls=[call("BusinessDiscovery", bad_bundle, "invalid")]),
+        revise,
+    ])
+    runner = DiagnosisRunner(model, destination="local:scripted")
+    available = options()
+    evidence_tools = {key: available[key] for key in ("read_source", "calculate", "check_access")}
+    output = await runner.synthesize("Prepare a discovery visit.", SOURCES, None, **evidence_tools)
+    assert output["world_model"] == {**world, "nodes": [
+        {**node, "owner": None, "system_ids": [], "metric_summary": None, "unknowns": []},
+    ]}
+    assert output["observed_citations"] == [reference]
+    assert output["runtime"]["model_calls"] == 3
+
 
 @pytest.mark.asyncio
 async def test_diagnosis_reads_original_skill_and_grounded_evidence_through_native_tools(monkeypatch):
@@ -108,6 +207,8 @@ async def test_diagnosis_reads_original_skill_and_grounded_evidence_through_nati
 
     def read_skill(messages):
         assert SKILL in messages[0].text
+        assert "lead with the next decision" in messages[0].text
+        assert "what changes and what still holds" in messages[0].text
         assert "Use when an investigation has produced project records" in messages[0].text
         assert "Personal note for this diagnosis." in messages[-1].text
         assert "Earlier test only counted completed cases." in messages[-1].text

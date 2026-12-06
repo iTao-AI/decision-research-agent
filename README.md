@@ -2,21 +2,28 @@
 
 # Decision Research Agent
 
-Decision Research Agent helps a team decide what to test after a site
-investigation. Import interview notes, observations, or a sample table. Check the
-original passages and numbers, compare workflow changes with a possible AI
-approach, and save a working draft for the next discussion. The project owner
-edits the draft and decides what the team will do.
+DRA is a Decision Copilot for forward-deployed engineers. Fieldwork is the
+project desk. It connects rough field notes to the next business decision,
+the evidence needed to make it, and the people who can resolve the unknowns.
+Decision Research supports public questions when needed, and MKE brings
+traceable PDF evidence into the local project.
 
-[Browse the read-only walkthrough](https://itao-ai.github.io/decision-research-agent/)
-or follow the [sample case and materials](examples/fieldwork/diagnosis-demo/README.md).
-The fictional workshop example uses four return records to build a plan for
-the next shift, including what to measure when the queue time is missing.
-Run the workbench locally to import your own records.
+[Explore the online walkthrough](https://itao-ai.github.io/decision-research-agent/) ·
+[Run Vision Desk locally](docs/operations/desk-vision-v4.md) ·
+[Latest stable release](https://github.com/iTao-AI/decision-research-agent/releases/latest)
 
-![Opportunity Diagnosis workspace with imported records and a saved draft](docs/assets/diagnosis/workspace.png)
+![Vision Desk showing which business judgment changed after a second intake](examples/fieldwork/vision-desk-tour/assets/evolved.png)
 
-## Try Opportunity Diagnosis locally
+## Work on a real project locally
+
+1. Open **Cold intake** and add field notes, a transcript, or a small table.
+2. Grant the versions the configured model may use. Generate a business map
+   that identifies the next decision, competing explanations, missing evidence,
+   and interview questions for specific roles. Open the cited passages before
+   saving a reviewed map and interview plan.
+3. Add new evidence and compare the next candidate with the confirmed version.
+   Carry a hypothesis into Opportunity Diagnosis, then edit, save, and copy
+   your working draft. Reopen the project to recover the evidence and draft.
 
 Use Python 3.11 and Node.js 22.22.2+ within 22.x or 24.15.0+ within 24.x.
 From the root of the release source or a checkout:
@@ -27,24 +34,31 @@ python3.11 -m venv .venv
 python -m pip install --no-deps --requirement constraints.txt
 npm --prefix frontend ci
 npm --prefix frontend run build
-PYTHON_DOTENV_DISABLED=1 python -m fieldwork.web \
-  --root output/fieldwork-diagnosis --port 7226
+PYTHON_DOTENV_DISABLED=1 LANGSMITH_TRACING=false LANGCHAIN_TRACING_V2=false \
+  python -m fieldwork.web --mode replay --root output/vision-desk --port 7287
 ```
 
-1. Open [Opportunity Diagnosis](http://127.0.0.1:7226/fieldwork/diagnosis),
-   create a project, and import the sample notes and CSV or your own files.
-2. Use **回读来源** to read a passage or CSV row. Write or edit the recommendation
-   in **我的工作稿**, then save and copy it. Restart with the same state directory
-   to recover the saved draft and material history.
-3. For PDF pages, install a compatible MKE CLI and approve local text-layer
-   processing. For model proposals, configure one explicit destination and
-   grant the versions it may use. For public methods research, configure a
-   separate native Research service and confirm the question you intend to send.
-   [PDF, model, and Research setup](docs/operations/fieldwork-local.md)
+Open the [local Vision Desk](http://127.0.0.1:7287/desk?view=local). Intake,
+source reads, and draft editing work without a model key. Generation uses an
+operator-configured model and version-specific grants. For PDF pages or an
+optional public Research question, see the
+[Fieldwork setup guide](docs/operations/fieldwork-local.md).
 
-The local steps above work without credentials. Dependency installation uses
-the package registries. Model proposals and public research are optional,
-separately configured paths. [How diagnosis, source access, and draft ownership work](docs/architecture.md#opportunity-diagnosis)
+The online walkthrough uses synthetic business records and captures from the
+actual local desk. The local `/desk` route holds a fictional concept demo of
+later workflow stages. The product roadmap includes proactive discovery and
+broader delivery support. The current workbench keeps business decisions and
+handoff approval with the operator.
+[Product scope](docs/prd.md) · [Release evidence](docs/evidence/fieldwork-vision-release.md)
+
+## AI-native development
+
+The project owner set the scope and acceptance decisions. Gemini led the Vision
+interface design and implementation. Codex integrated it with the running
+backend, added regressions with the existing agent harness, and helped validate
+the workflow in Chromium. The release evidence reports model judgments,
+browser behavior, and the document a reviewer took away.
+[Development and verification](docs/development/ai-assisted-engineering.md#vision-desk-delivery)
 
 ## Fieldwork workbench
 
@@ -103,13 +117,13 @@ credentials. It sends no request to the Decision Research Agent backend.
 
 ## Releases
 
-The v0.2.1 source adds Opportunity Diagnosis for post-investigation
-work. See the [v0.2.1 release notes](docs/releases/v0.2.1.md) for its scope and
-reproduction steps. GitHub lists the published stable version and its source
-assets. [Latest stable release](https://github.com/iTao-AI/decision-research-agent/releases/latest)
+v0.2.2 brings Vision Desk into the local workbench for business discovery,
+interview preparation, follow-up evidence review, and opportunity diagnosis.
+[v0.2.2 Release Notes](docs/releases/v0.2.2.md) ·
+[Latest stable release](https://github.com/iTao-AI/decision-research-agent/releases/latest)
 
-The v0.2.0 source introduced the earlier Fieldwork workflows.
-[v0.2.0 release notes](docs/releases/v0.2.0.md) ·
+[v0.2.1 Release Notes](docs/releases/v0.2.1.md) introduced Opportunity Diagnosis
+for post-investigation work. [v0.2.0 release notes](docs/releases/v0.2.0.md) ·
 [v0.1.9 on GitHub](https://github.com/iTao-AI/decision-research-agent/releases/tag/v0.1.9)
 
 ## Research Delivery Flow

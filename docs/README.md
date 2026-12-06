@@ -1,13 +1,17 @@
 # Decision Research Agent Documentation
 
-Use Fieldwork after a site investigation to trace a business diagnosis back to
-the original evidence and save a human-edited recommendation. The research
-service supplies source-backed public findings through its console, API and
-first-party Tool Client.
+Fieldwork is DRA's local desk for FDE work. Start from field notes, identify the
+next business decision, and review the evidence and interview plan. A new
+record can change that judgment before the operator edits and saves a working
+draft. The research service supplies source-backed public findings through its
+console, API and first-party Tool Client.
 
-- [Start a local Opportunity Diagnosis](operations/fieldwork-local.md#start-an-opportunity-diagnosis)
-- [Try the bundled case and materials](../examples/fieldwork/diagnosis-demo/README.md)
+- [Use Vision Desk locally](operations/desk-vision-v4.md)
+- [Browse the online walkthrough](https://itao-ai.github.io/decision-research-agent/)
+- [Fieldwork Business Discovery API](reference/fieldwork-business-discovery.md)
 - [Understand diagnosis, evidence, and authority](architecture.md#opportunity-diagnosis)
+- [Vision release evidence](evidence/fieldwork-vision-release.md) and
+  [the earlier guided opportunity diagnosis case](../examples/fieldwork/diagnosis-demo/README.md)
 
 ## Tutorial
 
@@ -151,6 +155,8 @@ The v0.1.9 tagged Release, archive, release note and changelog identities
 are retained in its
 [historical publication record](superpowers/plans/2026-09-01-v0-1-9-bounded-release-implementation-plan.md).
 
+- [v0.2.2 Release Notes](releases/v0.2.2.md) — Vision Desk, business discovery,
+  interview preparation and evidence-based follow-up.
 - [v0.2.1 Release Notes](releases/v0.2.1.md) — post-investigation diagnosis,
   source review, human working drafts and isolated public research.
 - [v0.2.0 Release Notes](releases/v0.2.0.md) — local Fieldwork, after-sales

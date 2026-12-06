@@ -52,6 +52,21 @@ def ok(response):
     return response.json()
 
 
+def test_desk_preview_is_an_explicit_frontend_route(tmp_path):
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<main>DRA frontend</main>", encoding="utf-8")
+
+    with TestClient(create_app(tmp_path / "state", dist=dist), base_url="http://127.0.0.1") as client:
+        for route in ("/", "/fieldwork", "/fieldwork/diagnosis", "/desk", "/desk/", "/desk?view=local"):
+            response = client.get(route, follow_redirects=False)
+            assert response.status_code == 200, route
+            assert response.text == "<main>DRA frontend</main>"
+        assert client.get("/desk/unknown").status_code == 404
+        assert ok(client.get(BASE))["projects"] == []
+        assert client.post("/api/desk/intake", json={"text": "demo only"}).status_code in {404, 405}
+
+
 def project(client, title="Cedar dispatch"):
     return f"{BASE}/{ok(client.post(BASE, json={'title': title}))['id']}"
 

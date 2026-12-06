@@ -4,6 +4,23 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-06
+
+### Vision Desk for Fieldwork
+
+- Start from rough project records, review a source-linked business map and
+  role-specific interview plan, and compare a follow-up candidate against the
+  confirmed revision. Carry a hypothesis into Opportunity Diagnosis and save
+  an operator-owned working draft.
+- Preserve per-project state, run receipts, material versions, interview
+  progress, source links, and conflicting draft edits across reopen and retry.
+- Organize the investigation around the next decision, competing explanations,
+  missing evidence, and the people who can clarify it. Reuse the configured
+  DeepAgents runtime and its bounded field-level structured-output retry.
+- Publish the [online walkthrough](https://itao-ai.github.io/decision-research-agent/)
+  with real captures from a synthetic case, and record the
+  [verification results](docs/evidence/fieldwork-vision-release.md).
+
 ## [0.2.1] - 2026-12-05
 
 ### Fieldwork opportunity diagnosis

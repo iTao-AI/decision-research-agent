@@ -2,18 +2,27 @@
 
 ## Product Overview
 
-Decision Research Agent is a long-running, evidence-driven research agent built
-on LangChain, LangGraph, DeepAgents, and LangSmith diagnostics. It turns
-open-ended research questions into auditable runs, source-backed evidence,
-controlled review decisions, and canonical delivery artifacts.
+DRA is a context-aware Decision Copilot for forward-deployed engineers (FDEs).
+Its product goal is to reduce the work of finding an important question,
+organizing its evidence, and making a sound handoff. Fieldwork is the local
+project desk. Decision Research investigates public questions when approved.
+MKE provides traceable local knowledge and PDF evidence.
 
-The supported surface includes the HTTP API, WebSocket monitoring, Python Tool
-Client, operator scripts, tests, documentation, and the separately built Agent
-Research Operations Console. The Console provides a deterministic Static Demo
-and bounded local Live Backend mode.
+The current release focuses on investigation and opportunity diagnosis. In
+Vision Desk, operators start from natural field records, review a candidate
+business map and role-specific interview prompts, revise their understanding
+after a supplement, and turn a hypothesis into an editable working draft.
+Operators confirm their own map, working draft, and business actions.
+
+The original evidence-driven Research service remains available through
+its console, HTTP API, WebSocket monitoring and Python Tool Client.
+[Vision Desk operations](operations/desk-vision-v4.md) ·
+[Release evidence](evidence/fieldwork-vision-release.md)
 
 ## Target Users
 
+- FDEs and AI delivery practitioners preparing discovery interviews, deciding
+  what to validate, or handing a reviewed working draft to a teammate.
 - Agent and LLM application engineers who need a reference implementation for
   evidence-governed long-task research.
 - Operators or first-party automation that need run-scoped research execution
@@ -38,6 +47,9 @@ and bounded local Live Backend mode.
 
 | Capability | Description | Status |
 |---|---|---|
+| Local Vision Desk | Natural intake, versioned evidence, business discovery, targeted interviews, follow-up and hypothesis-to-diagnosis handoff | Implemented |
+| Human-owned work | Saved and revisioned maps, interview progress and working drafts, source readback and recovery | Implemented |
+| Optional knowledge and public research | Local MKE page readback and a separate native Research service for a confirmed public question | Implemented |
 | Canonical run execution | `POST /api/runs` creates a run-scoped execution with `thread_id`, `run_id`, and `segment_id` | Implemented |
 | Reliable run creation | Optional idempotent create reconciles a lost response without creating a replacement run | Implemented |
 | Durable pre-start dispatch | Persisted intent, bounded leases, and reconciliation protect the pre-start dispatch boundary | Implemented |
@@ -51,7 +63,21 @@ and bounded local Live Backend mode.
 | Tool Client integration | Canonical Python client for health, run, result, review, and evidence commands | Implemented |
 | Agent Research Operations Console | One bounded user-authored generic research question plus explicit known `run_id` re-entry after refresh through keyed create/status/result observation, strict response identity, health-gated GET-only resume, and rendering limited to service-owned status plus the canonical result | Implemented |
 
+## Product Directions Beyond v0.2.2
+
+Proactively identify affected decisions when work changes, support teams
+through more delivery stages, and use project feedback to improve handoffs.
+The concept scenario shows ideas for requirements planning, ROI, delegated
+work, rollout outcomes and learning across projects. These stages currently
+use simulated content.
+
 ## Success Criteria
+
+- From a new record, produce a reviewable question, competing explanations and
+  next evidence to request. A colleague can inspect the basis and recover the
+  working draft with its sources.
+- Report model quality, human review effort and handoff usefulness separately
+  from execution and persistence checks.
 
 - Backend test suite passes on clean checkout.
 - Active files use the canonical technical identifier
@@ -97,3 +123,4 @@ and bounded local Live Backend mode.
 | 2026-06-30 | Added the separately built Agent Research Operations Console and bounded local Live Backend consumer flow |
 | 2026-07-16 | Added v0.1.2-v0.1.4 run reliability and Console observation capabilities |
 | 2026-09-01 | Added bounded browser-session-only Live Backend research question input and explicit known `run_id` GET-only re-entry without changing backend authority |
+| 2026-12-06 | Set the FDE decision-support scope and document the shipped Vision Desk workflow and future concepts |

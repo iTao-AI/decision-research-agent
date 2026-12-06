@@ -44,6 +44,21 @@ These checks establish bounded properties only. They do not make AI an
 acceptance authority, prove all Evidence true, or establish production
 readiness beyond the documented release boundary.
 
+## Vision Desk Delivery
+
+The project owner directed the FDE product scope and approved each stage.
+Gemini led product design and implementation for the Vision front end. Codex
+integrated the genuine back-end flows, checked project and revision boundaries,
+and exercised public-source and synthetic cases with the existing harness.
+
+The quality change used a compact investigation brief and LangChain's bounded
+structured-output retry. Model outputs were scored against frozen criteria,
+while browser checks inspected exact sources and the working draft recovered
+after reopen. The final stage kept both the successful supervised handoff and
+the failure to complete the complex grid supplement in the evidence record.
+[Vision release evidence](../evidence/fieldwork-vision-release.md) ·
+[Harness and retry tests](../../tests/test_fieldwork_diagnosis_runtime.py)
+
 ## Project-Local Planning
 
 Active approved work can be recovered from the curated

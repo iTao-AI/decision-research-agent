@@ -1,6 +1,6 @@
 # DRA Vision v4.2 本地案头
 
-Vision v4.2 在 `/desk?view=local` 提供业务发现、分角色访谈准备与机会诊断。它基于 Vision v4.1 `d716d04`，使用仓库已有的 Node 和 Python 依赖。导入的 Gemini 包 SHA-256 为 `80ee06c55126873da502481456f66c706b81685a49f8e0842826a3831dacc16b`。`/desk` 保留华东履约中心概念演示。
+v0.2.2 的 Vision 案头在 `/desk?view=local` 提供业务发现、分角色访谈准备与机会诊断。从自然记录出发，围绕下一项业务决定组织调查，并让补件修订可以回到原证。先看[在线导览](https://itao-ai.github.io/decision-research-agent/)或直接在本地试用。它基于 Vision v4.1 `d716d04`，使用仓库已有的 Node 和 Python 依赖。导入的 Gemini 包 SHA-256 为 `80ee06c55126873da502481456f66c706b81685a49f8e0842826a3831dacc16b`。`/desk` 保留华东履约中心概念演示。
 
 ## 启动
 
@@ -30,6 +30,12 @@ PYTHON_DOTENV_DISABLED=1 LANGSMITH_TRACING=false LANGCHAIN_TRACING_V2=false \
 脉络与访谈共用整数修订号，机会诊断的工作稿继续使用独立的字符串修订。启动回执丢失时，可在当前项目中恢复上次提交。重新打开项目书签会读取服务端已保存的版本与运行记录。 API 及授权规则见[业务发现接口](../reference/fieldwork-business-discovery.md)。
 
 需求分期、ROI、Agent 委派、上线实绩、MKE 经验模式及跨客立项继续位于概念演示中。
+
+## 示例与旧状态
+
+[发票试跑首件](../../examples/fieldwork/vision-desk-tour/initial.txt)和[补件](../../examples/fieldwork/vision-desk-tour/followup.txt)可按顺序用于试跑。材料属于合成案例，[发布验收](../evidence/fieldwork-vision-release.md)记录了真实模型运行和独立评分。
+
+升级前停止写入并备份原 Fieldwork 根目录。以同一 `--root` 打开可继续查看旧项目和工作稿；若回到 v0.2.1，保留新版本数据副本，脉络与访谈修订可在 v0.2.2 中重开。公开 Research 的回执恢复使用原 Research 存储。
 
 ## 检查
 

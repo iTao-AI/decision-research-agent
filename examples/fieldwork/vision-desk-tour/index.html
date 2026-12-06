@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="观看 DRA Vision 案头如何从现场记录出发，准备访谈、核对补件、诊断机会并保存人工工作稿。">
+  <title>DRA Vision 案头 · 面向 FDE 的 Decision Copilot</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: #202a24;
+      background: #f5f5ed;
+      --muted: #4c5b53;
+      --rule: #cbd4c8;
+      --green: #15513b;
+      --paper: #fffefa;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; line-height: 1.65; }
+    a { color: var(--green); text-underline-offset: .18em; }
+    a:focus-visible, summary:focus-visible { outline: 3px solid #aa5f1e; outline-offset: 4px; }
+    header, main, footer { width: min(100% - 2rem, 70rem); margin-inline: auto; }
+    header { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; align-items: baseline; padding: 1.1rem 0; border-bottom: 1px solid var(--rule); }
+    header p { margin: 0; color: var(--green); font-weight: 660; }
+    main { padding: clamp(2rem, 6vw, 4rem) 0 2rem; }
+    h1 { max-width: 19em; font-size: clamp(2rem, 5vw, 3.55rem); letter-spacing: -.025em; line-height: 1.22; margin: 0; }
+    h2 { font-size: clamp(1.35rem, 3vw, 1.75rem); line-height: 1.35; margin: 0 0 .65rem; }
+    p { margin: 0 0 .8rem; }
+    .lead { max-width: 42em; font-size: 1.1rem; color: var(--muted); margin: 1rem 0 1.45rem; }
+    nav { display: flex; flex-wrap: wrap; gap: .65rem 1.1rem; align-items: center; margin-bottom: 1.6rem; }
+    nav a { padding-block: .4rem; font-weight: 620; }
+    nav a:first-child { background: var(--green); color: #fff; border-radius: .38rem; padding-inline: .85rem; }
+    figure { margin: 0 0 1rem; }
+    figure a { display: block; }
+    img { width: 100%; height: auto; display: block; border: 1px solid var(--rule); border-radius: .55rem; background: var(--paper); }
+    figcaption { margin: .55rem 0 0; color: var(--muted); font-size: .93rem; }
+    section { margin-top: clamp(2.5rem, 7vw, 4rem); }
+    details { border: 1px solid var(--rule); border-radius: .45rem; background: var(--paper); margin: .65rem 0; }
+    summary { cursor: pointer; padding: .9rem 1rem; font-weight: 640; color: var(--green); }
+    .body { padding: .1rem 1rem 1rem; }
+    .body > :last-child { margin-bottom: 0; }
+    dt { color: var(--green); font-weight: 640; }
+    dd { margin: .1rem 0 1rem; max-width: 46em; }
+    pre { overflow: auto; padding: .8rem; background: #ecf2e9; border-radius: .3rem; }
+    footer { border-top: 1px solid var(--rule); padding-block: 1.2rem 1.8rem; color: var(--muted); font-size: .92rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <p>DRA Vision 案头</p>
+    <a href="https://github.com/iTao-AI/decision-research-agent/releases/tag/v0.2.2">v0.2.2 发布</a>
+  </header>
+  <main>
+    <h1>从一段现场记录，推进下一项业务决定</h1>
+    <p class="lead">DRA 是面向 FDE 的 Decision Copilot。在项目案头组织证据与访谈，等新材料到手后回看哪些判断改变，再把有依据的建议写进人工工作稿。</p>
+    <nav aria-label="导览">
+      <a href="#workflow">看一次业务调查</a>
+      <a href="#try">本机试用</a>
+      <a href="https://github.com/iTao-AI/decision-research-agent">查看源码</a>
+    </nav>
+    <figure>
+      <a href="assets/evolved.png">
+        <img src="assets/evolved.png" width="1440" height="980" alt="新版案头的补件候选调整了下一次验证门槛，左栏有两份获授权的材料。">
+      </a>
+      <figcaption>本地案头实拍。发票试跑使用合成业务记录，脉络候选由真实模型生成，确认与存稿由操作者完成。</figcaption>
+    </figure>
+    <section id="workflow">
+      <h2>绿灯能让发票退出人工复核吗？</h2>
+      <p>英国应收组在内测看板里看到三张绿单。一张旧发票在付款截图出现后变绿，但截图没有票号。接口同事怀疑事件重放，应收同事认为客户可能确实付了旧票。组长要决定下一步如何验证。</p>
+      <details>
+        <summary>首件与业务脉络</summary>
+        <div class="body">
+          <p>从一段交班记录创建项目。找到要决定的事，列出需要区分的解释，并标明三张样本绿单的实际证据缺口。</p>
+          <figure>
+            <a href="assets/discovery.png">
+              <img src="assets/discovery.png" width="1440" height="980" alt="从一份入库记录得到业务脉络候选，首问是正式调整前需要核对什么。" loading="lazy">
+            </a>
+          </figure>
+          <p><a href="initial.txt">打开合成首件原文</a></p>
+        </div>
+      </details>
+      <details>
+        <summary>把证据缺口变成分角色访谈</summary>
+        <div class="body">
+          <p>请接口同事给出事件 ID 和发票状态变化。请应收组长提供能把同一笔到账、付款应用及汇款通知连起来的底稿。</p>
+          <figure>
+            <a href="assets/interviews.png">
+              <img src="assets/interviews.png" width="1440" height="980" alt="访谈页列出给组长和接口同事的不同问题，每条可查看出处。" loading="lazy">
+            </a>
+          </figure>
+        </div>
+      </details>
+      <details id="evidence">
+        <summary>补件改变判断，沿引文回到原证</summary>
+        <div class="body">
+          <p>新记录显示，A-17 的两次投递只对应一次状态变化。同一笔款被应用到 A-17，而汇款通知实际指定了 A-26。另一张站外补录仍缺凭证，组长只同意在内测副本做对照。</p>
+          <figure>
+            <a href="assets/evidence.png">
+              <img src="assets/evidence.png" width="1440" height="980" alt="原文聚光显示补件的精确版本，案头同时保留待核事项与审批范围。" loading="lazy">
+            </a>
+          </figure>
+          <p><a href="followup.txt">打开合成补件原文</a></p>
+        </div>
+      </details>
+      <details id="handoff">
+        <summary>进入机会诊断，编辑并交接工作稿</summary>
+        <div class="body">
+          <p>把一项可检验的假设带进机会诊断。操作者先确认哪些条件和审批仍待核，再保存或复制自己的工作稿。同一项目重开后可接着回读。</p>
+          <figure>
+            <a href="assets/draft.png">
+              <img src="assets/draft.png" width="1440" height="980" alt="机会诊断与已保存工作稿同时可见，操作者可回查出处、保存并复制当前稿件。" loading="lazy">
+            </a>
+          </figure>
+        </div>
+      </details>
+      <p>独立评阅发现补件候选多写了一份缺失凭证，也把发现错配写成已经拦截。操作者先回查原文再决定交接内容。<a href="https://github.com/iTao-AI/decision-research-agent/blob/v0.2.2/docs/evidence/fieldwork-vision-release.md">查看实测结果与证据</a></p>
+    </section>
+    <section id="try">
+      <h2>在本机使用新版案头</h2>
+      <p>用自己的记录试跑时，先在本机收件、核对原证并编辑工作稿。启动 Agent 时，按需配置模型和逐份授予材料版本。公开研究需要分别配置和确认。</p>
+      <details>
+        <summary>查看启动命令</summary>
+        <div class="body">
+          <p>从发布源码根目录运行。需要 Python 3.11 及 Node.js 22.22.2+（22.x）或 24.15.0+（24.x）。</p>
+          <pre><code>python3.11 -m venv .venv
+. .venv/bin/activate
+python -m pip install --no-deps -r constraints.txt
+npm --prefix frontend ci
+npm --prefix frontend run build
+PYTHON_DOTENV_DISABLED=1 LANGSMITH_TRACING=false LANGCHAIN_TRACING_V2=false \
+  python -m fieldwork.web --mode replay --root output/vision-desk --port 7287</code></pre>
+          <p><a href="http://127.0.0.1:7287/desk?view=local">打开本地案头</a> · <a href="https://github.com/iTao-AI/decision-research-agent/blob/v0.2.2/docs/operations/desk-vision-v4.md">完整运行指南</a></p>
+        </div>
+      </details>
+    </section>
+    <section id="scope">
+      <h2>产品范围与研发</h2>
+      <dl>
+        <dt>已实现</dt>
+        <dd>本地收件、证据回读、业务发现、分角色访谈、补件研判、机会诊断与人工工作稿。MKE 负责本地 PDF 证据。按需确认公开问题后可调用原有 Decision Research。</dd>
+        <dt>长期方向</dt>
+        <dd>更早发现值得推进的业务决定，并在交付与反馈中持续积累上下文。需求分期、ROI、委派、上线实绩与跨项目学习目前在概念演示中。</dd>
+        <dt>AI Native 研发</dt>
+        <dd>Gemini 主导 Vision 前端体验和实现，Codex 负责工程集成和验证。项目负责人确定产品方向与阶段取舍。研发证据覆盖真实模型运行、独立判断评分和浏览器交接。<a href="https://github.com/iTao-AI/decision-research-agent/blob/v0.2.2/docs/development/ai-assisted-engineering.md#vision-desk-delivery">研发过程</a></dd>
+      </dl>
+    </section>
+  </main>
+  <footer>
+    <p>这是静态导览。<a href="https://itao-ai.github.io/decision-research-agent/examples/fieldwork/diagnosis-demo/">继续查看原工坊走查</a> · <a href="https://github.com/iTao-AI/decision-research-agent/blob/v0.2.2/docs/prd.md">阅读产品介绍</a></p>
+  </footer>
+</body>
+</html>

@@ -52,8 +52,14 @@ The Vision Desk live route `/desk?view=local` uses this same project,
 authorization, evidence, run, Research and draft authority. The fictional
 `/desk` scenario uses its own in-browser state. A second private harness
 profile produces reviewable business discovery and interview candidates.
+It guides the model to organize investigation around the next decision,
+competing explanations and evidence gaps. Follow-up discovery asks the model
+to reread decisive sources before retaining or revising an earlier judgment.
+Field-level correction uses LangChain's bounded structured-output retry.
 Cold intake, candidate execution and confirmed artifact revisions have
 separate application records within the same Fieldwork SQLite workspace.
+The operator confirms map and interview revisions, and opportunity diagnosis
+has a separate editable working draft.
 [Vision Desk guide](operations/desk-vision-v4.md) ·
 [Business discovery contract](reference/fieldwork-business-discovery.md)
 

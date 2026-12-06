@@ -52,6 +52,8 @@ Keep the original files and MKE data in the same state directory for readback
 after restarting. Replacing one material preserves the older source and its
 locators for comparison. Both versions have their own model grants.
 
+The Vision v4 integration branch also provides a [Desk preview and local evidence walkthrough](desk-vision-v4.md).
+
 ### Configure private diagnosis
 
 Choose one approved tool-calling model route. Put its settings in a private,

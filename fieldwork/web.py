@@ -313,6 +313,8 @@ def create_app(
         if not (dist / "index.html").is_file():
             raise ValueError("Build the frontend before serving Fieldwork")
 
+        @app.get("/desk", include_in_schema=False)
+        @app.get("/desk/", include_in_schema=False)
         @app.get("/fieldwork", include_in_schema=False)
         @app.get("/fieldwork/", include_in_schema=False)
         @app.get("/fieldwork/diagnosis", include_in_schema=False)

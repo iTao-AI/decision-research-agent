@@ -179,8 +179,9 @@ def parse_bundle(value) -> BusinessDiscovery:
 
 
 class DiscoveryConflict(FieldworkError):
-    def __init__(self, latest_revision):
-        super().__init__("discovery_conflict", "业务脉络或访谈已有更新。请保留编辑并核对最新修订。", 409)
+    def __init__(self, latest_revision, *, code="discovery_conflict",
+                 message="业务脉络或访谈已有更新。请保留编辑并核对最新修订。"):
+        super().__init__(code, message, 409)
         self.latest_revision = latest_revision
 
 

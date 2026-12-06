@@ -209,3 +209,63 @@ def test_active_synthesis_shares_project_lock_and_is_fenced_by_revocation(tmp_pa
         view, final = wait_for_run(client, url, run["id"])
         assert (final["status"], final["error"]) == ("cancelled", "access_revoked")
         assert view["candidate"] is None
+
+
+def test_candidate_adoption_fences_changed_inputs_and_unreviewed_human_edits(tmp_path):
+    runner = ScriptedDiscovery()
+    with TestClient(create_app(tmp_path, diagnosis_runner=runner), base_url="http://127.0.0.1") as client:
+        url, first = urls(client)
+        grant(client, url, first)
+        run = ok(synthesize(client, url))
+        view, _ = wait_for_run(client, url, run["id"])
+        candidate = view["candidate"]
+        candidate["world_model"]["nodes"][0]["title"] = "本项目的人工作业名称"
+        candidate["interview_kit"]["groups"][0].update(completed=True, linked_transcript_material_id=first["id"])
+        original = ok(client.put(f"{url}/world-model", json={
+            "revision": 0, "candidate_run_id": run["id"],
+            "world_model": candidate["world_model"], "interview_kit": candidate["interview_kit"],
+        }))
+        assert original["has_manual_edits"]
+
+        follow = ok(synthesize(client, url, 1, "follow-up"))
+        view, _ = wait_for_run(client, url, follow["id"])
+        update = view["candidate"]
+        submission = {"revision": 1, "candidate_run_id": follow["id"],
+                      "world_model": update["world_model"], "interview_kit": update["interview_kit"]}
+        conflict = client.put(f"{url}/world-model", json=submission)
+        assert (conflict.status_code, conflict.json()["detail"]["code"]) == (409, "discovery_manual_review_required")
+        assert ok(client.get(f"{url}/world-model"))["confirmed"] == original
+        submission["world_model"]["nodes"][0]["title"] = original["world_model"]["nodes"][0]["title"]
+        submission["interview_kit"] = original["interview_kit"]
+        kept = ok(client.put(f"{url}/world-model", json={**submission, "reviewed_manual_edits": True}))
+        assert kept["revision"] == 2 and kept["interview_kit"]["groups"][0]["completed"] is True
+
+        later = ok(synthesize(client, url, 2, "later"))
+        view, _ = wait_for_run(client, url, later["id"])
+        update = view["candidate"]
+        grant(client, url, first, False)
+        response = client.put(f"{url}/world-model", json={
+            "revision": 2, "candidate_run_id": later["id"], "reviewed_manual_edits": True,
+            "world_model": update["world_model"], "interview_kit": update["interview_kit"],
+        })
+        assert (response.status_code, response.json()["detail"]["code"]) == (409, "discovery_candidate_stale")
+        assert ok(client.get(f"{url}/world-model"))["confirmed"] == kept
+
+
+def test_empty_generated_artifact_does_not_publish_a_candidate(tmp_path):
+    runner = ScriptedDiscovery()
+
+    def empty(reference, update):
+        data = sample_bundle(reference, follow_up=update)
+        data["world_model"].update(nodes=[], hypotheses=[], edges=[])
+        data["interview_kit"]["groups"] = []
+        return data
+
+    runner.output = empty
+    with TestClient(create_app(tmp_path, diagnosis_runner=runner), base_url="http://127.0.0.1") as client:
+        url, first = urls(client)
+        grant(client, url, first)
+        job = ok(synthesize(client, url))
+        view, final = wait_for_run(client, url, job["id"])
+        assert (final["status"], final["error"]) == ("failed", "invalid_discovery_bundle")
+        assert view["candidate"] is None

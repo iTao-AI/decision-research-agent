@@ -166,3 +166,33 @@ to the isolated store before sending and checks native run and artifact
 identity on readback. No project materials or draft bodies accompany the
 request. Applicability and any selected findings can be edited and saved
 locally with the draft. Research results have no formal write authority.
+
+## Business discovery candidates
+
+Natural notes and a bounded first set of text or CSV records can be admitted
+as one local transaction. A caller-owned intake key binds the normalized
+submission to the resulting project. The admission leaves grants disabled
+and does not initiate model work. PDF continues through the existing explicit
+local MKE path.
+
+Business discovery is a second structured-output profile of the existing
+private harness. It uses the same native tools, in-memory Skill, per-send
+authorization, limits, and fenced run lifecycle. The single active run per
+project covers both diagnosis and discovery. The two run tables preserve the
+existing Opportunity Diagnosis read model and older SQLite readers. An
+earlier candidate can enter the model only while its exact grant basis still
+matches. Manually saved artifacts remain local.
+
+The model emits a candidate combining workflow observations, uncertainties,
+testable hypotheses and an interview kit. Citations must resolve to tool
+results actually present in the model's context. Saving confirmed artifacts
+requires a separate operator action against one shared revision. A pending
+candidate cannot overwrite manual edits, and a candidate whose inputs have
+changed cannot be attached directly. The operator can submit reconciled
+content after explicitly reviewing previous human edits. Local manual
+saves recheck project-owned source locators, and keep historical revisions.
+Candidate status changes are informational comparisons using stable node
+IDs. Neither generation nor local artifact confirmation performs external
+or formal business actions.
+
+[API and frontend handoff](../reference/fieldwork-business-discovery.md)

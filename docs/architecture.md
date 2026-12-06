@@ -48,6 +48,15 @@ saved draft and research association without starting a new run.
 [Harness and grant tests](../tests/test_fieldwork_diagnosis_runtime.py) ·
 [Native Research and recovery tests](../tests/integration/test_fieldwork_diagnosis_research.py)
 
+The Vision Desk live route `/desk?view=local` uses this same project,
+authorization, evidence, run, Research and draft authority. The fictional
+`/desk` scenario uses its own in-browser state. A second private harness
+profile produces reviewable business discovery and interview candidates.
+Cold intake, candidate execution and confirmed artifact revisions have
+separate application records within the same Fieldwork SQLite workspace.
+[Vision Desk guide](operations/desk-vision-v4.md) ·
+[Business discovery contract](reference/fieldwork-business-discovery.md)
+
 ## Layered Architecture
 
 ```mermaid

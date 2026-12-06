@@ -264,7 +264,7 @@ class DiagnosisWorkspace:
             confirmed = read_revision(db, project, revision)
             if revision is not None:
                 if interview_only:
-                    return {key: confirmed[key] for key in ("revision", "interview_kit", "candidate_run_id")}
+                    return self._interview_revision(confirmed)
                 return confirmed
             current = confirmed["revision"] if confirmed is not None else 0
             runs = db.execute("""
@@ -277,20 +277,11 @@ class DiagnosisWorkspace:
             candidate = None
             if latest is not None:
                 candidate = json.loads(latest["proposal"])
-                basis = json.loads(latest["basis"])
-                active = [row["id"] for row in db.execute(
-                    "SELECT id FROM diagnosis_material WHERE project=? AND active=1 ORDER BY rowid", (project,)
-                )]
                 candidate["stale"] = candidate["base_revision"] != current
-                candidate["materials_changed"] = active != basis["material_inventory"]
-                candidate["authorization_changed"] = self.destination != latest["destination"] or any(
-                    (source := self._material(db, project, identity))["grant_id"] != granted
-                    or source["destination"] != latest["destination"]
-                    for identity, granted in basis["materials"].items()
-                )
+                candidate.update(self._discovery_input_changes(db, project, latest))
             if interview_only:
                 if confirmed is not None:
-                    confirmed = {key: confirmed[key] for key in ("revision", "interview_kit", "candidate_run_id")}
+                    confirmed = self._interview_revision(confirmed)
                 if candidate is not None:
                     candidate = {key: candidate[key] for key in (
                         "run_id", "base_revision", "interview_kit", "stale", "materials_changed", "authorization_changed",
@@ -298,8 +289,28 @@ class DiagnosisWorkspace:
             return {"revision": current, "confirmed": confirmed, "candidate": candidate,
                     "runs": [_run_view(row) for row in runs]}
 
-    def save_discovery(self, project, revision, world, kit, candidate_id=None, *, interview_only=False):
+    @staticmethod
+    def _interview_revision(confirmed):
+        return {key: confirmed[key] for key in ("revision", "interview_kit", "candidate_run_id")}
+
+    def _discovery_input_changes(self, db, project, candidate):
+        basis = json.loads(candidate["basis"])
+        rows = db.execute("SELECT id,active,grant_id,destination FROM diagnosis_material WHERE project=? ORDER BY rowid",
+                          (project,)).fetchall()
+        current = {row["id"]: (row["grant_id"], row["destination"]) for row in rows}
+        destination = candidate["destination"]
+        return {
+            "materials_changed": [row["id"] for row in rows if row["active"]] != basis["material_inventory"],
+            "authorization_changed": self.destination != destination or any(
+                current.get(identity) != (granted, destination) for identity, granted in basis["materials"].items()
+            ),
+        }
+
+    def save_discovery(self, project, revision, world, kit, candidate_id=None, *,
+                       interview_only=False, reviewed_manual_edits=False):
         revision = revision_number(revision)
+        if type(reviewed_manual_edits) is not bool:
+            raise FieldworkError("invalid_discovery_review", "请明确选择是否核对过已有人工编辑。", 422)
         with self._connect() as db:
             self._project(db, project)
             current = read_revision(db, project)
@@ -309,13 +320,8 @@ class DiagnosisWorkspace:
                     raise FieldworkError("world_model_required", "请先保存访谈提纲对应的业务脉络。", 409)
                 world = current["world_model"]
                 candidate_id = current["candidate_run_id"]
-            elif candidate_id is not None:
-                run = self._run(db, project, candidate_id, discovery=True)
-                if run["status"] != "ready":
-                    raise FieldworkError("discovery_candidate_unavailable", "所选运行尚无可采纳的候选。", 409)
-                if revision != json.loads(run["basis"])["discovery_revision"]:
-                    raise DiscoveryConflict(revision)
         bundle = parse_bundle({"world_model": world, "interview_kit": kit})
+        content = bundle.model_dump(mode="json")
         refs = bundle.locators()
         # Read resolved anchors outside the write transaction. Old versions are
         # immutable, and the revision is checked again before saving.
@@ -324,11 +330,26 @@ class DiagnosisWorkspace:
         transcripts = {group.linked_transcript_material_id for group in bundle.interview_kit.groups
                        if group.linked_transcript_material_id is not None}
         with self._connect(write=True) as db:
-            check_revision(read_revision(db, project), revision)
+            current = read_revision(db, project)
+            check_revision(current, revision)
+            candidate = self._run(db, project, candidate_id, discovery=True) if candidate_id else None
+            if candidate is not None and not interview_only:
+                if candidate["status"] != "ready":
+                    raise FieldworkError("discovery_candidate_unavailable", "所选运行尚无可采纳的候选。", 409)
+                if revision != json.loads(candidate["basis"])["discovery_revision"]:
+                    raise DiscoveryConflict(revision)
+                if any(self._discovery_input_changes(db, project, candidate).values()):
+                    raise DiscoveryConflict(revision, code="discovery_candidate_stale",
+                                            message="候选的材料版本或授权已变化。请回读证据并重新生成，或人工保存已核对的产物。")
+                if current is not None and current.get("has_manual_edits", True) and not reviewed_manual_edits:
+                    raise DiscoveryConflict(revision, code="discovery_manual_review_required",
+                                            message="已确认的产物含人工编辑。请对照并核对要保留的内容，再明确确认。")
             for identity in transcripts:
                 if self._material(db, project, identity)["kind"] != "text":
                     raise FieldworkError("invalid_transcript", "访谈转写须关联本项目的文本版本。", 422)
-            payload = {**bundle.model_dump(mode="json"), "candidate_run_id": candidate_id,
+            model_content = json.loads(candidate["proposal"]) if candidate is not None else {}
+            has_manual_edits = any(model_content.get(key) != value for key, value in content.items())
+            payload = {**content, "candidate_run_id": candidate_id, "has_manual_edits": has_manual_edits,
                        "based_on_material_ids": sorted(transcripts | {identity for identity, _ in refs})}
             db.execute("INSERT INTO diagnosis_discovery_revision VALUES (?,?,?)",
                        (project, revision + 1, json_text(payload)))
@@ -702,6 +723,9 @@ class DiagnosisWorkspace:
         except FieldworkError:
             raise DiagnosisFailure("invalid_discovery_bundle") from None
         if any(group.completed or group.linked_transcript_material_id for group in bundle.interview_kit.groups):
+            raise DiagnosisFailure("invalid_discovery_bundle")
+        world = bundle.world_model
+        if not (world.nodes or world.entities or world.hypotheses or bundle.interview_kit.groups):
             raise DiagnosisFailure("invalid_discovery_bundle")
         inspected = {(ref["material_id"], ref["anchor"]) for ref in read_log}
         if not inspected:

@@ -6,6 +6,7 @@ service supplies source-backed public findings through its console, API and
 first-party Tool Client.
 
 - [Start a local Opportunity Diagnosis](operations/fieldwork-local.md#start-an-opportunity-diagnosis)
+- [Fieldwork Business Discovery API](reference/fieldwork-business-discovery.md) for Vision Desk integration
 - [Try the bundled case and materials](../examples/fieldwork/diagnosis-demo/README.md)
 - [Understand diagnosis, evidence, and authority](architecture.md#opportunity-diagnosis)
 

@@ -451,12 +451,13 @@ def _mount_diagnosis(app, diagnosis, research, jobs):
 
     @app.put(base + "/world-model")
     async def save_world_model(project_id: str, request: Request):
-        data = await _json(request, {"revision", "world_model", "interview_kit", "candidate_run_id"},
+        data = await _json(request, {"revision", "world_model", "interview_kit", "candidate_run_id", "reviewed_manual_edits"},
                            limit=MAX_BUNDLE_BYTES * 6 + 4096)
         candidate = data.get("candidate_run_id")
         return await run_in_threadpool(
             diagnosis.save_discovery, _identifier(project_id), data.get("revision"), data.get("world_model"),
             data.get("interview_kit"), _identifier(candidate) if candidate is not None else None,
+            reviewed_manual_edits=data.get("reviewed_manual_edits", False),
         )
 
     @app.post(base + "/world-model/synthesize", status_code=202)

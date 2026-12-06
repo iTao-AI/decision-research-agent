@@ -125,6 +125,10 @@ async def test_business_discovery_uses_native_structure_and_only_visible_evidenc
         assert "which earlier judgment changes" in instruction
         data = json.loads(messages[-1].text)
         assert "current_human_draft" not in data
+        assert data["question"] == "Prepare a discovery visit."
+        brief = data["working_brief"]
+        assert "decision" in brief and "what would change" in brief
+        assert "node IDs" in brief and "evidence already read" in brief
         assert data["earlier_candidate"] == (bundle if already_read else None)
         assert data["authorized_materials"][0]["id"] == "memo-v1"
         return AIMessage(content="", tool_calls=[read] if already_read else [read, call("BusinessDiscovery", bundle, "combined")])

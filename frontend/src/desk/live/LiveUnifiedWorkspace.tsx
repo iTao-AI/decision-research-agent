@@ -258,7 +258,7 @@ function LiveProjectDesk({ id, projects, loading, listError, missingLink, onRetr
       await task();
       accepted = true;
     } catch (failure) {
-      failed = diagnosisError(failure);
+      failed = discoveryMessage(failure);
       if (mounted.current) setError(failed);
     }
     try {

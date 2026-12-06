@@ -164,6 +164,19 @@ describe('LiveUnifiedWorkspace (v4.2 Discovery + Diagnosis integration)', () => 
     expect((diagBox as HTMLTextAreaElement).value).toContain('延迟集中在二次确认例外');
   });
 
+  it('reports a real interview revision conflict and keeps the local change', async () => {
+    const user = userEvent.setup();
+    vi.mocked(discoveryApi.saveInterviewKit).mockRejectedValueOnce(
+      new DiscoveryApiError(409, 'discovery_conflict', '业务脉络或访谈已有更新。请保留编辑并核对最新修订。', 2),
+    );
+    render(<LiveUnifiedWorkspace />);
+    await user.click(await screen.findByRole('tab', { name: '分角色访谈准备' }));
+    await user.click(await screen.findByRole('checkbox', { name: '已完成访谈' }));
+    await user.click(screen.getByRole('button', { name: '保存访谈进度' }));
+    expect(await screen.findByText(/业务脉络或访谈已有更新/)).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: '标记为已访谈' })).not.toBeChecked();
+  });
+
   it('keeps the original synthesis intent across a lost transport response and retries only on request', async () => {
     const user = userEvent.setup();
     vi.mocked(discoveryApi.synthesizeWorldModel)

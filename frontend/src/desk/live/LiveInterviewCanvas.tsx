@@ -122,6 +122,8 @@ export function LiveInterviewCanvas({
     try {
       if (await onSaveInterviewKit({ groups }, confirmed.revision)) {
         setEdits({});
+      } else {
+        setSaveFailed(true);
       }
     } catch {
       setSaveFailed(true);

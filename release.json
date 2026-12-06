@@ -1,15 +1,23 @@
 {
-  "tag": "v0.2.1",
-  "commit": "85165ac4fd490fc5187895bb2a46e3204c2fb052",
+  "tag": "v0.2.2",
+  "commit": "66d0e44ceb4a2e09fe0086207925ee79c05f656c",
   "source": "https://github.com/iTao-AI/decision-research-agent",
   "files": {
-    "examples/fieldwork/diagnosis-demo/index.html": "88af18387c05a64dfb969ed9f4815bfcbafc1465ef52863147c4117a97295b93",
-    "examples/fieldwork/diagnosis-demo/handoff.txt": "af0cf143f33fa3ad50332a1170f6a6ff81e8c254273a822b2ad387e957a2524a",
-    "examples/fieldwork/diagnosis-demo/shift-notes.txt": "341f9589454f6775a1a62c8474ef315d9cd635e88a04ae5c261981ce21f7289f",
-    "examples/fieldwork/diagnosis-demo/return-times.csv": "b77fbd98db9ec64e32b05d53e6afdf45f23bb849fa16928bee9e1c56f1751a3b",
-    "docs/assets/diagnosis/workspace.png": "db7c00982244c02ab2d8c97d5d055a8b4c843a71e67a56caceedec335cfb58a7",
+    ".nojekyll": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "docs/assets/diagnosis/source-readback.png": "5e443c45cf60449ea493df6b3cef3a993256ccd4976cff97d70ff4905196049a",
-    "index.html": "8d18944e118964f5db1d41be73edf07f3556bff4526ae3d35b5add7fc88bfa39",
-    ".nojekyll": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    "docs/assets/diagnosis/workspace.png": "db7c00982244c02ab2d8c97d5d055a8b4c843a71e67a56caceedec335cfb58a7",
+    "examples/fieldwork/diagnosis-demo/handoff.txt": "af0cf143f33fa3ad50332a1170f6a6ff81e8c254273a822b2ad387e957a2524a",
+    "examples/fieldwork/diagnosis-demo/index.html": "88af18387c05a64dfb969ed9f4815bfcbafc1465ef52863147c4117a97295b93",
+    "examples/fieldwork/diagnosis-demo/return-times.csv": "b77fbd98db9ec64e32b05d53e6afdf45f23bb849fa16928bee9e1c56f1751a3b",
+    "examples/fieldwork/diagnosis-demo/shift-notes.txt": "341f9589454f6775a1a62c8474ef315d9cd635e88a04ae5c261981ce21f7289f",
+    "examples/fieldwork/vision-desk-tour/assets/discovery.png": "6d4e93379c07c28f3b20ff9aa9186e33395ec4c38f414826ba83a089d71bb756",
+    "examples/fieldwork/vision-desk-tour/assets/draft.png": "cc040d1bd3d885449e8a981470da78bbb9601503be5448a1af0dc52f537518e9",
+    "examples/fieldwork/vision-desk-tour/assets/evidence.png": "b01825a16e6c89a5b8d094cb24e157fd7e34c861192ca6cdfc3ff49fbf2de737",
+    "examples/fieldwork/vision-desk-tour/assets/evolved.png": "ac2f452014ea603121f1b675fd4348807e927cf264318b8bb129f88fcf3ed5e6",
+    "examples/fieldwork/vision-desk-tour/assets/interviews.png": "da1086f5b568a47e35b21d5c873f685ec23eaf912d697cf2e3fa955dc462842c",
+    "examples/fieldwork/vision-desk-tour/followup.txt": "cb7bcae4c8df8cf1be59ea1a6eb90f59cecea7383dd6a1f4116ce0dbef5ebf42",
+    "examples/fieldwork/vision-desk-tour/index.html": "da199e4d990db505ea53ec028fc1747a32089db20a8f93605e610a819a41992a",
+    "examples/fieldwork/vision-desk-tour/initial.txt": "65cc37c9b3d12cb18c753ea466e43321ae29d2e554cdc3cd1d7076bdea31c980",
+    "index.html": "9367c1a9d9fc6e9d20118f6faffedddd67fa05f4af5afd1779b69befd21686a2"
   }
 }

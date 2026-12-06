@@ -1,6 +1,6 @@
 # Fieldwork 业务发现接口
 
-Vision v4.1 的真实诊断案头使用既有 Diagnosis API 完成机会诊断。本页给下一轮案头接入提供冷收件、业务脉络与访谈准备的接口。能力定义和状态以 [后端路由](../../fieldwork/web.py)、[领域结构](../../fieldwork/diagnosis_discovery.py) 与 [契约测试](../../tests/test_fieldwork_discovery.py) 为准。
+Vision v4.2 的[真实案头](../operations/desk-vision-v4.md)通过本页接口处理冷收件、业务脉络和访谈准备，并继续使用 Diagnosis API 完成机会诊断。能力定义和状态以 [后端路由](../../fieldwork/web.py)、[领域结构](../../fieldwork/diagnosis_discovery.py) 与 [契约测试](../../tests/test_fieldwork_discovery.py) 为准。
 
 ## 从现场记录到人工确认
 
@@ -100,4 +100,4 @@ if (candidate?.run_id === run.id && !candidate.stale && !candidate.materials_cha
 }
 ```
 
-复用依据见[本机权责设计](../decisions/fieldwork-local-authority.md#business-discovery-candidates)。原 v4 的模拟立题、跨客雷达、自动分派和合规动作继续是各自的演示路径。下一轮案头可把本页接口接入真实模式。
+复用依据见[本机权责设计](../decisions/fieldwork-local-authority.md#business-discovery-candidates)。跨客雷达、自动分派和远期合规交互仍可在概念演示中查看。

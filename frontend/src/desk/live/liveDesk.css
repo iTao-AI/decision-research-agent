@@ -56,3 +56,9 @@
 }
 .dra-live-revision { overflow-wrap: anywhere; }
 .dra-live-left:not([hidden]) { display: contents; }
+.dra-live-surfaces[hidden] { display: none; }
+
+@media (max-width: 650px) {
+  .dra-live-workspace .dra-topbar, .dra-live-workspace .dra-topbar-group { flex-wrap: wrap; }
+  .dra-live-surfaces .dra-surface-tabs { gap: .25rem; }
+}

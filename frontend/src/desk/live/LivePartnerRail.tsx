@@ -18,6 +18,7 @@ interface LivePartnerRailProps {
   draftDirty: boolean;
   activeRun: Run | undefined;
   pendingIntent: RunIntent | null;
+  discoveryPending: boolean;
   citation: Citation | null;
   onChangeTab: (tab: LiveRightTab) => void;
   onClose: () => void;
@@ -80,7 +81,7 @@ function LiveSource({ project, citation, onRead }: {
 }
 
 export function LivePartnerRail({
-  project, activeTab, hidden, questionInput, busy, draftDirty, activeRun, pendingIntent, citation, onChangeTab, onClose,
+  project, activeTab, hidden, questionInput, busy, draftDirty, activeRun, pendingIntent, discoveryPending, citation, onChangeTab, onClose,
   onChangeQuestion, onStartRun, onRecoverRun, onClearRun, onCancelRun, onInspectCitation, onAdoptProposal, onAdoptResearchText,
 }: LivePartnerRailProps) {
   const granted = project.materials.filter((material) => material.granted);
@@ -129,8 +130,9 @@ export function LivePartnerRail({
             <textarea aria-label="诊断问题" rows={3} maxLength={4096} value={questionInput} disabled={busy || !!pendingIntent}
               onChange={(event) => onChangeQuestion(event.target.value)} placeholder="输入你希望模型结合已授权材料核查的问题…" />
             <button type="button" className="dra-btn dra-btn-indigo dra-btn-full"
-              disabled={busy || !!activeRun || !!pendingIntent || !project.destination || granted.length === 0 || !questionInput.trim()}
+              disabled={busy || !!activeRun || !!pendingIntent || discoveryPending || !project.destination || granted.length === 0 || !questionInput.trim()}
               onClick={onStartRun}><IconSparkles size={13} />开始诊断研判</button>
+            {discoveryPending && <p className="dra-live-muted">业务脉络生成尚未结束或回执待确认。</p>}
             {pendingIntent && <div className="dra-card dra-card-amber dra-live-stack">
               <p>启动回执待确认。原问题与目的地已冻结。</p>
               <div className="dra-live-actions">

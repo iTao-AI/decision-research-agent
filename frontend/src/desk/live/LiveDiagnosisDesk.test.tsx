@@ -2,7 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Project, Proposal } from '../../fieldwork/diagnosisClient';
-import { LiveDiagnosisDesk } from './LiveDiagnosisDesk';
+import { LiveUnifiedWorkspace } from './LiveUnifiedWorkspace';
 
 const api = '/api/fieldwork/diagnosis';
 const proposal: Proposal = {
@@ -34,6 +34,7 @@ function setup(respond: Respond, projects = [first, second]) {
         research_destination: first.research_destination });
     }
     if (url.endsWith('/research')) return Response.json([]);
+    if (url.endsWith('/world-model')) return Response.json({ revision: 0, confirmed: null, candidate: null, runs: [] });
     const project = projects.find((entry) => url === api + '/projects/' + entry.id);
     if (project) return Response.json(project);
     throw new Error('Unexpected diagnosis request: ' + url);
@@ -47,15 +48,20 @@ afterEach(() => {
   history.replaceState(null, '', '/');
 });
 
-describe('live diagnosis desk', () => {
+async function openDiagnosis(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('tab', { name: '诊断与工作稿' }));
+}
+
+describe('live diagnosis within the unified desk', () => {
   it('reads exact CSV cells through the same-origin client and makes no write on load', async () => {
     const request = setup((url) => url.endsWith('/source?anchor=row-2') ? Response.json({
       material_id: 'material-new', anchor: 'row-2', title: '订单细分计时.csv', kind: 'csv', row: 2,
       cells: [{ column: '订单号', value: 'ORD-106' }, { column: '等待', value: '95' }],
     }) : undefined);
     const user = userEvent.setup();
-    render(<LiveDiagnosisDesk />);
+    render(<LiveUnifiedWorkspace />);
     expect(await screen.findByRole('heading', { name: first.title })).toBeInTheDocument();
+    await openDiagnosis(user);
     await user.click(screen.getAllByRole('button', { name: /row-2/ })[0]);
     expect(await screen.findByText('ORD-106')).toBeInTheDocument();
     expect(request).toHaveBeenCalledWith(api + '/projects/case-a/materials/material-new/source?anchor=row-2',
@@ -77,7 +83,8 @@ describe('live diagnosis desk', () => {
       }
     });
     const user = userEvent.setup();
-    render(<LiveDiagnosisDesk />);
+    render(<LiveUnifiedWorkspace />);
+    await openDiagnosis(user);
     const box = await screen.findByRole('textbox', { name: '我的工作稿正文' });
     await user.clear(box);
     await user.type(box, '我的补充');
@@ -96,9 +103,10 @@ describe('live diagnosis desk', () => {
     let release!: (value: Response) => void;
     const user = userEvent.setup();
     setup((url) => url.includes('/source?') ? new Promise((resolve) => { release = resolve; }) : undefined);
-    render(<LiveDiagnosisDesk />);
+    render(<LiveUnifiedWorkspace />);
     const question = await screen.findByRole('textbox', { name: '诊断问题' });
     await user.type(question, '另一个项目不能看到的问题');
+    await openDiagnosis(user);
     await user.click(screen.getAllByRole('button', { name: /row-2/ })[0]);
     await user.selectOptions(screen.getByRole('combobox', { name: '选择本地项目' }), 'case-b');
     expect(await screen.findByRole('heading', { name: second.title })).toBeInTheDocument();
@@ -107,6 +115,7 @@ describe('live diagnosis desk', () => {
     })); });
     await user.click(screen.getByRole('button', { name: '原文聚光' }));
     expect(screen.queryByText('仅旧项目')).not.toBeInTheDocument();
+    await openDiagnosis(user);
     expect(screen.getByRole('textbox', { name: '我的工作稿正文' })).toHaveValue(second.draft.text);
     await user.click(screen.getByRole('button', { name: '协研与运行' }));
     expect(screen.getByRole('textbox', { name: '诊断问题' })).toHaveValue('');
@@ -116,7 +125,7 @@ describe('live diagnosis desk', () => {
     let release!: (value: Response) => void;
     const request = setup((url) => url.endsWith('/case-a') ? new Promise((resolve) => { release = resolve; }) : undefined);
     const user = userEvent.setup();
-    render(<LiveDiagnosisDesk />);
+    render(<LiveUnifiedWorkspace />);
     await waitFor(() => expect(screen.getByRole('combobox', { name: '选择本地项目' })).toHaveValue('case-a'));
     await user.selectOptions(screen.getByRole('combobox', { name: '选择本地项目' }), 'case-b');
     expect(await screen.findByRole('heading', { name: second.title })).toBeInTheDocument();
@@ -129,7 +138,7 @@ describe('live diagnosis desk', () => {
     history.replaceState(null, '', '/desk?view=local&project=removed');
     const request = setup(() => undefined);
     const user = userEvent.setup();
-    render(<LiveDiagnosisDesk />);
+    render(<LiveUnifiedWorkspace />);
     expect(await screen.findByText('链接中的项目在本地列表中不可用。')).toBeInTheDocument();
     const select = screen.getByRole('combobox', { name: '选择本地项目' });
     expect(select).toHaveValue('');
@@ -142,13 +151,24 @@ describe('live diagnosis desk', () => {
   it('explains a static origin, provides a list retry, and does not populate mock projects', async () => {
     const request = setup(() => new Response('<main>Static site</main>'));
     const user = userEvent.setup();
-    render(<LiveDiagnosisDesk />);
+    render(<LiveUnifiedWorkspace />);
     expect(await screen.findByRole('alert')).toHaveTextContent('无法读取本地项目列表');
     expect(screen.getByRole('combobox', { name: '选择本地项目' })).toBeDisabled();
     expect(screen.getByRole('link', { name: /返回 Vision/ })).toHaveAttribute('href', '/desk');
     await user.click(screen.getByRole('button', { name: '重新读取项目列表' }));
     await screen.findByRole('alert');
     expect(request.mock.calls.map(([url]) => url)).toEqual([api + '/projects', api + '/projects']);
+  });
+
+  it('lets narrow-screen operators enter the work draft without opening a drawer over it', async () => {
+    setup(() => undefined);
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const user = userEvent.setup();
+    render(<LiveUnifiedWorkspace />);
+    await screen.findByRole('tab', { name: '诊断与工作稿' });
+    await openDiagnosis(user);
+    expect(screen.getByRole('button', { name: '展开或收起协研抽屉' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('textbox', { name: '我的工作稿正文' })).toBeVisible();
   });
 
   it('locates an alternative old-version anchor without granting it or importing mock contents', async () => {
@@ -162,7 +182,7 @@ describe('live diagnosis desk', () => {
         kind: 'text', text: match[1] === 'p-2' ? '旧版交接第二段的实录。' : '第一段。', line_start: 3, line_end: 3 }) : undefined;
     }, [{ ...first, materials: [archived, ...first.materials] }]);
     const user = userEvent.setup();
-    render(<LiveDiagnosisDesk />);
+    render(<LiveUnifiedWorkspace />);
     await user.click(await screen.findByRole('button', { name: /查看被替换的旧版材料/ }));
     await user.click(screen.getByRole('button', { name: /旧交接记录（旧版 v1）/ }));
     const pane = screen.getByRole('region', { name: '原文回读' });
@@ -181,7 +201,7 @@ describe('live diagnosis desk', () => {
       if (url.endsWith('/runs')) return ++posts === 1 ? Promise.reject(new TypeError('Failed to fetch')) : Response.json(returnedRun);
     });
     const user = userEvent.setup();
-    render(<LiveDiagnosisDesk />);
+    render(<LiveUnifiedWorkspace />);
     const question = await screen.findByRole('textbox', { name: '诊断问题' });
     await user.type(question, '核对实际交接');
     await user.click(screen.getByRole('button', { name: '开始诊断研判' }));
@@ -201,7 +221,8 @@ describe('live diagnosis desk', () => {
       if (url.endsWith('/draft')) return new Promise((resolve) => { finishSave = resolve; });
     });
     const user = userEvent.setup();
-    render(<LiveDiagnosisDesk />);
+    render(<LiveUnifiedWorkspace />);
+    await openDiagnosis(user);
     const draft = await screen.findByRole('textbox', { name: '我的工作稿正文' });
     await user.type(draft, '修订');
     await user.click(screen.getByRole('button', { name: '公开研究' }));
@@ -219,7 +240,8 @@ describe('live diagnosis desk', () => {
   it('suggests a question locally and only starts on an explicit submit', async () => {
     const request = setup((url) => url.endsWith('/runs') ? Response.json({ id: 'diag-run-id', status: 'running' }) : undefined);
     const user = userEvent.setup();
-    render(<LiveDiagnosisDesk />);
+    render(<LiveUnifiedWorkspace />);
+    await openDiagnosis(user);
     const suggested = await screen.findByRole('button', { name: /填入补件研判问题/ });
     await user.click(suggested);
     expect(screen.getByRole('textbox', { name: '诊断问题' })).not.toHaveValue('');

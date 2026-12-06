@@ -145,6 +145,47 @@ async def test_business_discovery_uses_native_structure_and_only_visible_evidenc
 
 
 @pytest.mark.asyncio
+async def test_discovery_schema_repair_names_invalid_fields_without_echoing_values():
+    from fieldwork.diagnosis_runtime import DiagnosisRunner
+
+    reference = {"material_id": "memo-v1", "anchor": "p-1"}
+    node = {"id": "pickup", "order": 1, "title": "Pickup timing",
+            "status": "verified", "citations": [reference]}
+    world = {"suggested_title": "Pickup operations", "summary": "Find the handoff delay.",
+             "entities": [], "edges": [], "nodes": [node], "hypotheses": []}
+    bundle = {"world_model": world, "interview_kit": {"groups": []}}
+    bad_bundle = {**bundle, "world_model": {**world, "nodes": [
+        {**node, "summary": "Value that must not be echoed", "unknown-secret-key": "Another private value"},
+    ]}}
+
+    def revise(messages):
+        feedback = messages[-1]
+        assert isinstance(feedback, ToolMessage) and feedback.name == "BusinessDiscovery"
+        assert "world_model.nodes.0.summary" in feedback.text
+        assert "remove this field" in feedback.text
+        assert "world_model.nodes.0.<unexpected key>" in feedback.text
+        assert "unknown-secret-key" not in feedback.text
+        assert "Value that must not be echoed" not in feedback.text
+        assert "Another private value" not in feedback.text
+        return AIMessage(content="", tool_calls=[call("BusinessDiscovery", bundle, "corrected")])
+
+    model = ScriptedModel(steps=[
+        lambda _: AIMessage(content="", tool_calls=[call("read_source", reference, "source")]),
+        lambda _: AIMessage(content="", tool_calls=[call("BusinessDiscovery", bad_bundle, "invalid")]),
+        revise,
+    ])
+    runner = DiagnosisRunner(model, destination="local:scripted")
+    available = options()
+    evidence_tools = {key: available[key] for key in ("read_source", "calculate", "check_access")}
+    output = await runner.synthesize("Prepare a discovery visit.", SOURCES, None, **evidence_tools)
+    assert output["world_model"] == {**world, "nodes": [
+        {**node, "owner": None, "system_ids": [], "metric_summary": None, "unknowns": []},
+    ]}
+    assert output["observed_citations"] == [reference]
+    assert output["runtime"]["model_calls"] == 3
+
+
+@pytest.mark.asyncio
 async def test_diagnosis_reads_original_skill_and_grounded_evidence_through_native_tools(monkeypatch):
     from fieldwork.diagnosis_runtime import DiagnosisRunner
 

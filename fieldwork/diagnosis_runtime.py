@@ -23,14 +23,14 @@ from deepagents.middleware.filesystem import FilesystemPermission
 from langchain.agents.middleware import AgentMiddleware, ModelCallLimitMiddleware, ToolCallLimitMiddleware
 from langchain.agents.middleware.model_call_limit import ModelCallLimitExceededError
 from langchain.agents.middleware.tool_call_limit import ToolCallLimitExceededError
-from langchain.agents.structured_output import ToolStrategy
+from langchain.agents.structured_output import StructuredOutputValidationError, ToolStrategy
 from langchain.tools import ToolRuntime, tool
 from langchain_core.globals import get_debug
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, ToolMessage
 from langchain_openai import ChatOpenAI
 from langsmith import tracing_context
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 from agent.deepseek_chat_model import DEEPSEEK_FLASH_MODEL, DeepSeekThinkingChatModel
 from fieldwork.diagnosis_discovery import BusinessDiscovery
@@ -82,6 +82,44 @@ using an earlier candidate. Update only the parts that the new source changes, r
 needed in the new candidate. A previous candidate is not an authorized human decision. Never mark
 an interview completed or assign a transcript through this tool. Return one BusinessDiscovery.
 """.strip()
+
+_DISCOVERY_SCHEMA = BusinessDiscovery.model_json_schema()
+_DISCOVERY_FIELD_NAMES = frozenset(
+    field_name
+    for definition in (_DISCOVERY_SCHEMA, *_DISCOVERY_SCHEMA["$defs"].values())
+    for field_name in definition.get("properties", {})
+)
+
+
+def _discovery_retry_feedback(error: Exception) -> str:
+    instruction = (
+        "Submit one complete BusinessDiscovery for this project. "
+        "Fix the output shape while keeping the grounded business content. "
+        "Do not send test values, examples or an empty replacement."
+    )
+    if not isinstance(error, StructuredOutputValidationError):
+        return instruction
+    # LangChain wraps the Pydantic exception. Only echo paths from the schema,
+    # never the raw validation message or a model-supplied value or key.
+    source = error.source
+    if not isinstance(source, ValidationError):
+        source = source.__cause__
+    if not isinstance(source, ValidationError):
+        return instruction
+
+    issues = []
+    for issue in source.errors(include_url=False, include_context=False, include_input=False)[:8]:
+        path = ".".join(
+            str(part) if isinstance(part, int) or part in _DISCOVERY_FIELD_NAMES else "<unexpected key>"
+            for part in issue["loc"]
+        ) or "BusinessDiscovery"
+        error_type = issue["type"]
+        remedy = {
+            "extra_forbidden": "remove this field; it is not allowed at this location",
+            "missing": "supply this required field in the specified shape",
+        }.get(error_type, error_type)
+        issues.append(f"- {path}: {remedy}")
+    return "\n".join([instruction, "Correct these schema errors:", *issues])
 
 
 class DiagnosisFailure(RuntimeError):
@@ -355,7 +393,8 @@ class DiagnosisRunner:
             backend=StateBackend(),
             response_format=ToolStrategy(
                 schema,
-                handle_errors=f"Return one complete {schema.__name__} with all required fields.",
+                handle_errors=(_discovery_retry_feedback if schema is BusinessDiscovery
+                               else f"Return one complete {schema.__name__} with all required fields."),
                 tool_message_content="Candidate submitted for the owner's review.",
             ),
             context_schema=_RunContext,

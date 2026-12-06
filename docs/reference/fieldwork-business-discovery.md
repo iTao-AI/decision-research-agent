@@ -38,6 +38,8 @@ Vision v4.2 的[真实案头](../operations/desk-vision-v4.md)通过本页接口
 
 运行状态为 `running`、`ready`、`failed`、`cancelled` 或 `interrupted`。运行失败可查看 `error`，并保留上一候选及确认版本。存在活动诊断时，生成与机会诊断互斥。丢失回执时，使用原 `key`、`revision`、`question` 和 `destination` 重取回执。刷新、回读和历史查看通过 GET。服务重启后，操作者明确启动新一轮。
 
+模型提交的候选结构有误时，既有运行会向模型提供有界的字段位置和修复说明。反馈只使用产物契约的字段名、索引和错误类型。修复沿用同一个模型、授权上下文和调用预算。
+
 错误通常通过 `detail.code` 和 `detail.message` 返回。较旧修订得到 `409 discovery_conflict` 及 `detail.latest_revision`。保留尚未保存的内容，再回读服务端版本。
 
 - `409 discovery_candidate_stale` 表示候选的材料版本清单或授权已变化。直接关联此候选被拒绝。操作者可重新生成，也可在读回证据后手动保存所选产物，省略 `candidate_run_id`。

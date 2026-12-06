@@ -7,11 +7,11 @@ import type { Mutate } from "./diagnosisEvidence";
 type Append = (text: string, sourceIds?: string[], proposalId?: string) => void;
 
 export const activeDiagnosis = new Set(["running", "queued", "pending"]);
-const omissionLabels: Record<string, string> = {
+export const omissionLabels: Record<string, string> = {
   not_authorized: "本轮未授权", selection_limit: "超出本轮材料上限", draft_not_authorized: "工作稿未进入本轮分析",
   prior_context_not_authorized: "上次建议的输入授权不再完整", uninspected: "未逐条读取", rows_summarized: "包含未逐行查读的记录，另见计算回读",
 };
-const runErrors: Record<string, string> = {
+export const runErrors: Record<string, string> = {
   diagnosis_failed: "诊断执行失败。", diagnosis_timeout: "本轮诊断已超时。",
   diagnosis_output_limit: "本轮模型回复达到长度上限。已保存的工作稿可以继续编辑。",
   diagnosis_model_limit: "已达本轮模型调用上限。", diagnosis_tool_limit: "已达本轮工具调用上限。",
@@ -20,7 +20,7 @@ const runErrors: Record<string, string> = {
   access_revoked: "输入授权已撤回。", operator_cancelled: "操作员已取消。",
   service_interrupted: "本地服务已中断。", service_restarted: "本地服务已重启。",
 };
-const runStatus: Record<string, string> = {
+export const runStatus: Record<string, string> = {
   queued: "已排队", pending: "待运行", running: "诊断进行中", ready: "建议已生成", failed: "诊断未完成",
   cancelled: "已取消", interrupted: "已中断",
 };

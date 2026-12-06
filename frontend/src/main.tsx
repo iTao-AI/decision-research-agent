@@ -20,20 +20,20 @@ if (!root) {
 const isDiagnosis = /^\/fieldwork\/diagnosis\/?$/.test(window.location.pathname);
 const isFieldwork = /^\/fieldwork\/?$/.test(window.location.pathname);
 const isDesk = /^\/desk\/?$/.test(window.location.pathname);
-const isDeskEvidence = isDesk && new URLSearchParams(window.location.search).get("view") === "local";
+const isLiveDesk = isDesk && new URLSearchParams(window.location.search).get("view") === "local";
 const DeskApp = lazy(() => import("./desk/DeskApp"));
-const DeskEvidenceView = lazy(() => import("./desk/DeskEvidenceView"));
+const LiveDiagnosisDesk = lazy(() => import("./desk/live/LiveDiagnosisDesk"));
 if (isDiagnosis) document.title = "DRA Fieldwork · 业务诊断与机会评估";
 if (isFieldwork) document.title = "DRA Fieldwork · 现场服务助手";
 if (isDesk) document.title = "DRA · AI Native 价值共创与演进案头";
-if (isDeskEvidence) document.title = "DRA Vision v4 · 本地项目证据";
+if (isLiveDesk) document.title = "DRA · 本地业务诊断案头";
 if (isDesk) document.documentElement.lang = "zh-CN";
 
 createRoot(root).render(
   <StrictMode>
     {isDesk
       ? <Suspense fallback={<p role="status">正在加载案头…</p>}>
-          {isDeskEvidence ? <DeskEvidenceView /> : <DeskApp />}
+          {isLiveDesk ? <LiveDiagnosisDesk /> : <DeskApp />}
         </Suspense>
       : isDiagnosis ? <DiagnosisWorkspace /> : isFieldwork ? <Fieldwork /> : <App />}
   </StrictMode>

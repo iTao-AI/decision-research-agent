@@ -223,7 +223,7 @@ export function DeskApp() {
     setModal({
       title: 'DRA 全周期交付摘要（一期 + 二期蓄力）',
       subtitle: '概念演示 · Mock · 虚构案例交付样稿',
-      body: `# 华东履约中心 · AI 落地共创交付包（概念演示 · Mock）\n\n## 一期主航道（${stats.p1Count} 项 · ${stats.totalWeeks} 周 · ¥${stats.totalCost} 万）\n${p1Lines}\n- 模拟预估年化止损：¥${stats.annualWan} 万 ｜ 模拟回本周期：${stats.paybackDays} 天\n\n## 二期后台探索轨（${horizonItems.length} 项并行蓄力）\n${hzLines}\n\n所列材料、金额、实绩与委派均为虚构演示。真实项目材料可从本地证据入口回读。`,
+      body: `# 华东履约中心 · AI 落地共创交付包（概念演示 · Mock）\n\n## 一期主航道（${stats.p1Count} 项 · ${stats.totalWeeks} 周 · ¥${stats.totalCost} 万）\n${p1Lines}\n- 模拟预估年化止损：¥${stats.annualWan} 万 ｜ 模拟回本周期：${stats.paybackDays} 天\n\n## 二期后台探索轨（${horizonItems.length} 项并行蓄力）\n${hzLines}\n\n所列材料、金额、实绩与委派均为虚构演示。真实项目材料可从本地诊断入口回读。`,
     });
   };
 
@@ -305,7 +305,7 @@ export function DeskApp() {
         <div className="dra-topbar-group">
           <a className="dra-btn" href="/desk?view=local">
             <IconLock size={13} />
-            <span>本地证据</span>
+            <span>本地诊断</span>
           </a>
           <button
             type="button"

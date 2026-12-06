@@ -55,7 +55,7 @@ export function diagnosisError(error: unknown) {
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(`${base}${path}`, options);
+  const response = await fetch(`${base}${path}`, { ...options, mode: "same-origin", redirect: "error", cache: "no-store" });
   if (!response.ok) {
     const payload = await response.json().catch(() => null) as { detail?: { message?: string } | string; message?: string } | null;
     const detail = payload?.detail;

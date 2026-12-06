@@ -490,25 +490,6 @@
   overflow-wrap: anywhere;
 }
 
-.dra-evidence {
-  min-height: auto;
-  overflow-wrap: anywhere;
-}
-.dra-evidence .dra-card { display: grid; justify-items: start; gap: 12px; }
-.dra-evidence h2 { font-size: 16px; }
-.dra-evidence :is(p, h2) { margin: 0; }
-.dra-evidence label { display: grid; max-width: 100%; gap: 6px; font-size: 13px; }
-.dra-evidence select {
-  max-width: 100%;
-  width: min(100%, 28rem);
-  padding: 7px 9px;
-  border: 1px solid var(--dra-border);
-  border-radius: 8px;
-  font: inherit;
-  color: inherit;
-  background: var(--dra-paper);
-}
-.dra-evidence .dra-source-shell { min-height: 0; }
 
 /* Status dot */
 .dra-pulse {

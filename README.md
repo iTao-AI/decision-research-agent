@@ -4,7 +4,7 @@ English | [中文](README_CN.md)
 
 > A **Decision Copilot** for forward-deployed engineers (FDEs). **Fieldwork Vision Desk** connects raw field notes, role-specific interviews, follow-up evidence, and opportunity diagnosis in one traceable local workbench — integrating **MKE** for verifiable PDF readback and **Decision Research** for supplemental public questions.
 
-[Online Walkthrough (Vision Desk)](https://itao-ai.github.io/decision-research-agent/) · [Documentation Map](docs/README.md) · [Latest Release v0.2.2](https://github.com/iTao-AI/decision-research-agent/releases/tag/v0.2.2) · [Architecture](docs/architecture.md)
+[Online Walkthrough (Vision Desk)](https://itao-ai.github.io/decision-research-agent/) · [Documentation Map](docs/README.md) · [Latest Release v0.2.2](https://github.com/iTao-AI/decision-research-agent/releases/latest) · [Architecture](docs/architecture.md)
 
 ![DRA v0.2.2 Vision Desk — Business Discovery and Competing Explanations](examples/fieldwork/vision-desk-tour/assets/discovery.png)
 
@@ -78,3 +78,12 @@ The project owner leads product direction, scope trade-offs, architecture bounda
 
 - [Documentation Map](docs/README.md) · [Architecture Deep Dive](docs/architecture.md) · [Framework & Runtime Boundaries](docs/decisions/framework-runtime-boundaries.md) · [Runtime & Verification Reference](docs/reference/runtime-and-verification.md) · [Evidence Index](docs/evidence/README.md) · [Inspectable Research Findings](docs/operations/research-evidence-delivery.md) ([Native Proof](docs/evidence/research-evidence-delivery-v1.md)) · [Security Policy](SECURITY.md)
 - License: [MIT](LICENSE)
+
+<details>
+<summary>Additional Reference & Historical Release Links</summary>
+
+- [API Contract](docs/reference/api-contract.md) · [Secure Local Runtime Operations](docs/operations/secure-local-runtime.md) ([Secure Local Runtime v1 Proof](docs/evidence/secure-local-runtime-v1.md)) · [Bounded Live Producer Evaluation](docs/reference/bounded-live-producer-evaluation.md) · [Evidence-Gated Loop Kernel](docs/reference/evidence-gated-loop-kernel.md) ([canonical JSON](docs/evidence/evidence-gated-loop-kernel-v1.json))
+- [v0.2.2 Release Notes](docs/releases/v0.2.2.md) · [v0.2.1 Release Notes](docs/releases/v0.2.1.md) · [v0.2.0 Release Notes](docs/releases/v0.2.0.md) · [v0.1.9 Release Notes](docs/releases/v0.1.9.md) ([v0.1.9 tag](https://github.com/iTao-AI/decision-research-agent/releases/tag/v0.1.9)) · [v0.1.8 Release Notes](docs/releases/v0.1.8.md)
+
+</details>
+

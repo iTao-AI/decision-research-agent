@@ -25,8 +25,8 @@
   Docker defaults, and health service identifier use
   `decision-research-agent`.
 - Live Backend remains loopback-only and the browser does not accept or store
-  API credentials. See [Demo Console](docs/demo-console.md) and the
-  [API Contract](docs/reference/api-contract.md).
+  API credentials. See [Demo Console](../demo-console.md) and the
+  [API Contract](api-contract.md).
 
 ## Inspectable Research Findings
 
@@ -44,18 +44,18 @@ PYTHON_DOTENV_DISABLED=1 LANGSMITH_TRACING=false LANGCHAIN_TRACING_V2=false \
   python scripts/research_evidence_delivery_proof.py check
 ```
 
-The [walkthrough and code navigation](docs/operations/research-evidence-delivery.md)
+The [walkthrough and code navigation](../operations/research-evidence-delivery.md)
 cover the implemented native producer, frozen resolver, fenced delivery, HTTP
 readers and structured UI, four declared synthetic outcomes, temporary fixture
-API and separate paid-proof prerequisites. [Native evidence](docs/evidence/research-evidence-delivery-v1.md)
+API and separate paid-proof prerequisites. [Native evidence](../evidence/research-evidence-delivery-v1.md)
 records actual graph/file/stream/DB/HTTP observations, not provider quality or
-browser observations. The [delivery ADR](docs/decisions/research-findings-delivery-authority.md)
+browser observations. The [delivery ADR](../decisions/research-findings-delivery-authority.md)
 sets the authority and source-snippet limits. Historical releases retain their
 original scope.
 
 For an existing structured run, `findings --run-id` returns JSON with actual
 public Evidence/review states; `--format markdown` emits canonical stored bytes.
-The [read-only CLI and independent consumer](docs/reference/research-findings-cli.md)
+The [read-only CLI and independent consumer](research-findings-cli.md)
 provide commands, bounded errors and a separate-process HTTP consumption proof.
 
 ## Engineering Depth
@@ -76,19 +76,19 @@ Terminology contract:
 
 ## Architecture
 
-The [Architecture Deep Dive](docs/architecture.md) maps Interfaces, Application
+The [Architecture Deep Dive](../architecture.md) maps Interfaces, Application
 Services, Domain Authority, Framework Runtime, Verification, and the local
-deployment boundary. The [Demo Console Design](DESIGN.md) records the
+deployment boundary. The [Demo Console Design](../../DESIGN.md) records the
 presentation and non-authority boundaries.
 
 ## Evaluation And Release
 
 Evaluation remains provider-free where the repository says so, and every
 benchmark or release record keeps its own evidence boundary. Start with the
-[evaluation references](docs/reference/agent-evaluation-regression-gate.md),
-[evidence index](docs/evidence/README.md), the current published
-[v0.1.9 Release Notes](docs/releases/v0.1.9.md), and the
-immutable historical stable [v0.1.8 release notes](docs/releases/v0.1.8.md);
+[evaluation references](agent-evaluation-regression-gate.md),
+[evidence index](../evidence/README.md), the current published
+[v0.1.9 Release Notes](../releases/v0.1.9.md), and the
+immutable historical stable [v0.1.8 release notes](../releases/v0.1.8.md);
 historical release records are not rewritten by the showcase.
 
 ## Verification
@@ -110,11 +110,11 @@ historical provenance does not establish current Static Demo rendering parity.
 Omitting the flag still requires current input paths and fingerprint to match;
 current-render parity requires an honest new capture/manifest when they drift.
 An unreachable historical source always retains that strict current-input
-requirement. The separate [structured Live reader receipt](docs/evidence/research-evidence-delivery-reader-v1.md)
+requirement. The separate [structured Live reader receipt](../evidence/research-evidence-delivery-reader-v1.md)
 records current native fixture browser observations.
 
 The full CI proof inventory remains documented in the detailed sections and
-the [CI workflow](.github/workflows/ci.yml).
+the [CI workflow](../../.github/workflows/ci.yml).
 
 ## Detailed Capability Reference
 
@@ -125,7 +125,7 @@ the [CI workflow](.github/workflows/ci.yml).
   durable `Idempotency-Key` and single-node recovery of committed work before
   Agent invocation, without claiming exactly-once execution.
 - Exposes a bounded durable `failure_cause` for failed runs through the
-  additive [run status contract](docs/reference/api-contract.md), while
+  additive [run status contract](api-contract.md), while
   nonfailed runs report `null` and historical failures report `not_observed`.
 - Produces bounded result artifacts through `GET /api/runs/{run_id}/result`.
 - Supports Talent Hiring Signal as the first benchmarked research profile.
@@ -218,8 +218,8 @@ flowchart TB
 Service-owned state remains the authority for business decisions. LangSmith is
 used for diagnostics, not as the ResearchRun or EvidenceLedger ledger.
 
-- [Architecture Deep Dive](docs/architecture.md)
-- [Demo Console](docs/demo-console.md)
+- [Architecture Deep Dive](../architecture.md)
+- [Demo Console](../demo-console.md)
 - [Public project showcase](https://itao-ai.github.io/my-website/#/projects/decision-research-agent)
 
 The external project showcase presents selected screenshots and source/release
@@ -256,16 +256,16 @@ Expected response:
 {"status":"ok","service":"decision-research-agent"}
 ```
 
-Continue with the complete [Getting Started tutorial](docs/getting-started.md)
+Continue with the complete [Getting Started tutorial](../getting-started.md)
 for Tool Client readiness, run creation, result retrieval, and troubleshooting.
 For an authenticated container launch with required API/MySQL values,
 loopback-only host publication, health-gated startup, and volume-safe rollback,
-use [Secure Local Runtime Operations](docs/operations/secure-local-runtime.md).
+use [Secure Local Runtime Operations](../operations/secure-local-runtime.md).
 
 ## Demo Console
 
 For Live Backend and service-contract details, see the
-[Demo Console guide](docs/demo-console.md). The current console does not accept
+[Demo Console guide](../demo-console.md). The current console does not accept
 or store API credentials.
 
 Live Backend renders only real service-owned state from the run status and
@@ -340,7 +340,7 @@ DECISION_RESEARCH_AGENT_CHECKPOINT_DB_PATH=data/review_checkpoints.db
 - `WebSocket /ws/runs/{run_id}`
 
 Controlled review and evidence verification endpoints are documented in
-[API Contract](docs/reference/api-contract.md).
+[API Contract](api-contract.md).
 
 ## Controlled Features
 
@@ -397,7 +397,7 @@ python tools/decision_research_agent_tool.py doctor
 Required pytest covers downstream fixture/CLI behavior;
 it is not an independent top-level workflow step. The current required-gate
 authority is
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml).
 
 Agent evaluation sensitivity v2: three pairs use independent healthy
 persistence replays followed by post-traversal synthetic evaluator-input
@@ -407,7 +407,7 @@ model-quality result, and not failure capture.
 The bounded live producer `check` is provider-free and Docker-free. Its
 separately authorized `observe-live` command is documented without being run by
 tests or CI. One reviewed bounded DeepSeek producer observation is retained as
-a [historical record](docs/evidence/bounded-live-producer-v1.md): terminal
+a [historical record](../evidence/bounded-live-producer-v1.md): terminal
 `completed / not_required / ready`, result `supported / accept_draft`, 59
 Evidence rows, cited sources from both `docs.python.org` and `peps.python.org`,
 and cost/search cost `not_observed`. It is not a required CI or current release
@@ -444,8 +444,8 @@ exactly:
 {"match":true,"record_status":"valid","status":"valid"}
 ```
 
-See the [Evidence-Gated Loop Kernel](docs/reference/evidence-gated-loop-kernel.md)
-and its [canonical JSON](docs/evidence/evidence-gated-loop-kernel-v1.json).
+See the [Evidence-Gated Loop Kernel](evidence-gated-loop-kernel.md)
+and its [canonical JSON](../evidence/evidence-gated-loop-kernel-v1.json).
 This provider-free contract proof is not runtime self-modification or
 live-provider strict success and is not production reliability evidence. The
 v0.1.7 release preparation records a later separate human-reviewed repository
@@ -453,38 +453,38 @@ decision while canonical episode hold decisions remain historical evidence.
 
 ## Documentation
 
-- [Documentation Index](docs/README.md)
-- [Architecture Deep Dive](docs/architecture.md)
-- [Demo Console Design](DESIGN.md)
-- [Demo Console Guide](docs/demo-console.md)
+- [Documentation Index](../README.md)
+- [Architecture Deep Dive](../architecture.md)
+- [Demo Console Design](../../DESIGN.md)
+- [Demo Console Guide](../demo-console.md)
 - [Public project showcase](https://itao-ai.github.io/my-website/#/projects/decision-research-agent)
-- [Getting Started](docs/getting-started.md)
-- [Contributing](CONTRIBUTING.md)
-- [Agent Integration](docs/AGENT_INTEGRATION.md)
-- [API Contract](docs/reference/api-contract.md)
-- [Strict Citation Profile](docs/reference/strict-citation-profile.md)
-- [Data Models](docs/reference/data-models.md)
-- [Agent Evaluation Regression Gate](docs/reference/agent-evaluation-regression-gate.md)
-- [Agent Evaluation Sensitivity Gate v2](docs/reference/agent-evaluation-sensitivity-gate.md)
-- [Bounded Live Producer Evaluation](docs/reference/bounded-live-producer-evaluation.md)
-- [Durable Run Failure Cause Proof](docs/evidence/run-failure-cause-v1.md)
-- [Secure Local Runtime v1 Proof](docs/evidence/secure-local-runtime-v1.md)
-- [Secure Local Runtime Operations](docs/operations/secure-local-runtime.md)
-- [Talent Hiring Signal Benchmark v1](benchmarks/talent-hiring-signal-v1/README.md)
-- [v0.2.1 Release Notes](docs/releases/v0.2.1.md)
-- [v0.2.0 Release Notes](docs/releases/v0.2.0.md)
-- [v0.1.9 Release Notes](docs/releases/v0.1.9.md)
-- [v0.1.8 Release Notes](docs/releases/v0.1.8.md)
-- [v0.1.7 Release Notes](docs/releases/v0.1.7.md)
-- [v0.1.6 Release Notes](docs/releases/v0.1.6.md)
-- [v0.1.5 Release Notes](docs/releases/v0.1.5.md)
-- [v0.1.4 Release Notes](docs/releases/v0.1.4.md)
-- [v0.1.3 Release Notes](docs/releases/v0.1.3.md)
-- [v0.1.2 Release Notes](docs/releases/v0.1.2.md)
-- [v0.1.1 Release Notes](docs/releases/v0.1.1.md)
-- [v0.1.0 Release Notes](docs/releases/v0.1.0.md)
-- [Controlled Review Workflow](docs/operations/controlled-review-workflow.md)
-- [Evidence Verification Workflow](docs/operations/evidence-verification-workflow.md)
+- [Getting Started](../getting-started.md)
+- [Contributing](../../CONTRIBUTING.md)
+- [Agent Integration](../AGENT_INTEGRATION.md)
+- [API Contract](api-contract.md)
+- [Strict Citation Profile](strict-citation-profile.md)
+- [Data Models](data-models.md)
+- [Agent Evaluation Regression Gate](agent-evaluation-regression-gate.md)
+- [Agent Evaluation Sensitivity Gate v2](agent-evaluation-sensitivity-gate.md)
+- [Bounded Live Producer Evaluation](bounded-live-producer-evaluation.md)
+- [Durable Run Failure Cause Proof](../evidence/run-failure-cause-v1.md)
+- [Secure Local Runtime v1 Proof](../evidence/secure-local-runtime-v1.md)
+- [Secure Local Runtime Operations](../operations/secure-local-runtime.md)
+- [Talent Hiring Signal Benchmark v1](../../benchmarks/talent-hiring-signal-v1/README.md)
+- [v0.2.1 Release Notes](../releases/v0.2.1.md)
+- [v0.2.0 Release Notes](../releases/v0.2.0.md)
+- [v0.1.9 Release Notes](../releases/v0.1.9.md)
+- [v0.1.8 Release Notes](../releases/v0.1.8.md)
+- [v0.1.7 Release Notes](../releases/v0.1.7.md)
+- [v0.1.6 Release Notes](../releases/v0.1.6.md)
+- [v0.1.5 Release Notes](../releases/v0.1.5.md)
+- [v0.1.4 Release Notes](../releases/v0.1.4.md)
+- [v0.1.3 Release Notes](../releases/v0.1.3.md)
+- [v0.1.2 Release Notes](../releases/v0.1.2.md)
+- [v0.1.1 Release Notes](../releases/v0.1.1.md)
+- [v0.1.0 Release Notes](../releases/v0.1.0.md)
+- [Controlled Review Workflow](../operations/controlled-review-workflow.md)
+- [Evidence Verification Workflow](../operations/evidence-verification-workflow.md)
 
 ## Known Boundaries
 
@@ -557,8 +557,8 @@ This provider-free real-process proof includes execution/finalization
 rollback verification. The implementation phase retained release hold. v0.1.7
 is a later separate human-reviewed repository release decision; this README
 does not itself prove tag or GitHub Release publication. See the
-[operator runbook](docs/operations/run-execution-recovery.md).
+[operator runbook](../operations/run-execution-recovery.md).
 
 ## License
 
-MIT. See [LICENSE](./LICENSE).
+MIT. See [LICENSE](../../LICENSE).

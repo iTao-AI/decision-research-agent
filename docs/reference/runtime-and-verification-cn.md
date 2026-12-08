@@ -19,7 +19,7 @@
   配置、Tool Client、Docker 默认值和 health service ID 均使用
   `decision-research-agent`。
 - Live Backend 仍限于 loopback，浏览器不接收或保存 API credential。详见
-  [Demo Console](docs/demo-console.md) 与 [API Contract](docs/reference/api-contract.md)。
+  [Demo Console](../demo-console.md) 与 [API Contract](api-contract.md)。
 
 ## 可检查来源的研究发现
 
@@ -33,9 +33,9 @@ PYTHON_DOTENV_DISABLED=1 LANGSMITH_TRACING=false LANGCHAIN_TRACING_V2=false \
   python scripts/research_evidence_delivery_proof.py check
 ```
 
-[操作说明与代码导航](docs/operations/research-evidence-delivery.md) 提供四组独立声明的
+[操作说明与代码导航](../operations/research-evidence-delivery.md) 提供四组独立声明的
 合成预期、真实 graph/file/stream/DB/HTTP 无 provider 证明、临时 fixture API 和单独
-付费验证前置条件。[原生证明](docs/evidence/research-evidence-delivery-v1.md) 不声称
+付费验证前置条件。[原生证明](../evidence/research-evidence-delivery-v1.md) 不声称
 provider 质量或浏览器观察；历史发布与证据继续保留各自范围。
 
 ## Engineering Depth
@@ -55,19 +55,19 @@ finalization；release evidence 由显式 tests、proof scripts、benchmark repo
 
 ## 架构
 
-[Architecture Deep Dive](docs/architecture.md) 映射 Interfaces、Application
+[Architecture Deep Dive](../architecture.md) 映射 Interfaces、Application
 Services、Domain Authority、Framework Runtime、Verification 和 local
-deployment boundary。[Demo Console Design](DESIGN.md) 记录 presentation 与
+deployment boundary。[Demo Console Design](../../DESIGN.md) 记录 presentation 与
 non-authority 边界。
 
 ## 评估与发布
 
 评估在仓库声明的范围内保持 provider-free；每个 benchmark 和 release record
 保留自己的 evidence boundary。请先看
-[evaluation references](docs/reference/agent-evaluation-regression-gate.md)、
-[evidence index](docs/evidence/README.md)、当前已发布的
-[v0.1.9 Release Notes](docs/releases/v0.1.9.md) 和不可变的历史 stable
-[v0.1.8 release notes](docs/releases/v0.1.8.md)；showcase 不改写历史 release record。
+[evaluation references](agent-evaluation-regression-gate.md)、
+[evidence index](../evidence/README.md)、当前已发布的
+[v0.1.9 Release Notes](../releases/v0.1.9.md) 和不可变的历史 stable
+[v0.1.8 release notes](../releases/v0.1.8.md)；showcase 不改写历史 release record。
 
 ## 验证
 
@@ -85,17 +85,17 @@ cd .. && python scripts/console_showcase_contracts.py check --root . --allow-his
 当前 structured reader 变更对应 `current_capture_inputs_match: false`；历史来源
 验证不证明当前 Static Demo 渲染一致。不带该参数仍要求当前输入路径与 fingerprint
 匹配，发生漂移后需要真实的新采集/manifest 才能证明当前渲染一致。历史来源不可达
-时，该参数也不免除当前输入要求。[单独的 Live reader 记录](docs/evidence/research-evidence-delivery-reader-v1.md)
+时，该参数也不免除当前输入要求。[单独的 Live reader 记录](../evidence/research-evidence-delivery-reader-v1.md)
 保存当前 native fixture 浏览器观察。
 
-完整 CI proof inventory 仍见下方详细章节与 [CI workflow](.github/workflows/ci.yml)。
+完整 CI proof inventory 仍见下方详细章节与 [CI workflow](../../.github/workflows/ci.yml)。
 
 ## 能力详情
 
 - 使用 canonical `run_id` 执行研究任务。
 - 在应用数据库中持久化 ResearchRun、EvidenceLedger、review、verification、publication 和 canonical result 状态。
 - 通过可选的 durable `Idempotency-Key` 支持丢失响应后的 run identity reconciliation，并在 Agent invocation 前恢复单节点已提交工作；不声称 exactly-once execution。
-- 通过增量的 [run status contract](docs/reference/api-contract.md) 为失败 run
+- 通过增量的 [run status contract](api-contract.md) 为失败 run
   暴露有界 durable `failure_cause`；非失败 run 返回 `null`，历史失败返回
   `not_observed`。
 - 通过 `GET /api/runs/{run_id}/result` 暴露有界交付 artifact。
@@ -182,8 +182,8 @@ flowchart TB
 
 服务端持久化状态是业务事实源。LangSmith 用于诊断，不替代 ResearchRun 或 EvidenceLedger。
 
-- [Architecture Deep Dive](docs/architecture.md)
-- [Demo Console](docs/demo-console.md)
+- [Architecture Deep Dive](../architecture.md)
+- [Demo Console](../demo-console.md)
 - [公开项目展示](https://itao-ai.github.io/my-website/#/projects/decision-research-agent)
 
 外部项目展示页提供精选截图及源码、release 链接；交互体验请运行上文的本地
@@ -219,15 +219,15 @@ curl --fail --silent http://127.0.0.1:8000/health
 ```
 
 后续 Tool Client readiness、run 创建、result 获取和故障处理见完整的
-[Getting Started tutorial](docs/getting-started.md)。
+[Getting Started tutorial](../getting-started.md)。
 需要使用显式 API/MySQL 值、loopback-only host publication、health-gated
 startup 和保留 volume 的 rollback 启动 authenticated container 时，请遵循
-[Secure Local Runtime Operations](docs/operations/secure-local-runtime.md)。
+[Secure Local Runtime Operations](../operations/secure-local-runtime.md)。
 
 ## Demo Console
 
 Static Demo 的运行方式见上文。Live Backend 和 service-contract 细节请阅读
-[Demo Console Guide](docs/demo-console.md)。当前 console 不接收或保存 API 凭据。
+[Demo Console Guide](../demo-console.md)。当前 console 不接收或保存 API 凭据。
 
 Live Backend 只渲染真实的 service-owned state，来源仅限 run status 与
 canonical result contracts。输入框的 draft 和临时 create intent 只存在于当前
@@ -292,7 +292,7 @@ DECISION_RESEARCH_AGENT_CHECKPOINT_DB_PATH=data/review_checkpoints.db
 - `GET /api/token-usage/runs/{run_id}`
 - `WebSocket /ws/runs/{run_id}`
 
-受控 review 与 evidence verification endpoints 见 [API Contract](docs/reference/api-contract.md)。
+受控 review 与 evidence verification endpoints 见 [API Contract](api-contract.md)。
 
 ## 受控功能
 
@@ -341,7 +341,7 @@ python tools/decision_research_agent_tool.py doctor
 
 required pytest 覆盖 downstream fixture/CLI behavior；该行为没有独立的
 top-level workflow step。当前 required-gate authority 是
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml)。
+[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)。
 
 Agent evaluation sensitivity v2: three pairs use independent healthy
 persistence replays followed by post-traversal synthetic evaluator-input
@@ -350,7 +350,7 @@ model-quality result, and not failure capture.
 
 Bounded live producer 的 `check` 不使用 provider，也不启动 Docker。其需要
 单独授权的 `observe-live` 命令不会被 tests 或 CI 调用。仓库保留了一次已审查的
-[bounded DeepSeek producer 历史记录](docs/evidence/bounded-live-producer-v1.md)：
+[bounded DeepSeek producer 历史记录](../evidence/bounded-live-producer-v1.md)：
 terminal `completed / not_required / ready`、result `supported / accept_draft`、
 59 条 Evidence、`docs.python.org` 与 `peps.python.org` 均有 cited source，
 cost/search cost 为 `not_observed`。它不是 required CI 或 current release
@@ -360,38 +360,38 @@ business acceptance、provider billing、exactly-once、production readiness
 
 ## 文档
 
-- [Documentation Index](docs/README.md)
-- [Architecture Deep Dive](docs/architecture.md)
-- [Demo Console Design](DESIGN.md)
-- [Demo Console Guide](docs/demo-console.md)
+- [Documentation Index](../README.md)
+- [Architecture Deep Dive](../architecture.md)
+- [Demo Console Design](../../DESIGN.md)
+- [Demo Console Guide](../demo-console.md)
 - [公开项目展示](https://itao-ai.github.io/my-website/#/projects/decision-research-agent)
-- [Getting Started](docs/getting-started.md)
-- [Contributing](CONTRIBUTING.md)
-- [Agent Integration](docs/AGENT_INTEGRATION.md)
-- [API Contract](docs/reference/api-contract.md)
-- [Strict Citation Profile](docs/reference/strict-citation-profile.md)
-- [Data Models](docs/reference/data-models.md)
-- [Agent Evaluation Regression Gate](docs/reference/agent-evaluation-regression-gate.md)
-- [Agent Evaluation Sensitivity Gate v2](docs/reference/agent-evaluation-sensitivity-gate.md)
-- [Bounded Live Producer Evaluation](docs/reference/bounded-live-producer-evaluation.md)
-- [Durable Run Failure Cause Proof](docs/evidence/run-failure-cause-v1.md)
-- [Secure Local Runtime v1 Proof](docs/evidence/secure-local-runtime-v1.md)
-- [Secure Local Runtime Operations](docs/operations/secure-local-runtime.md)
-- [Talent Hiring Signal Benchmark v1](benchmarks/talent-hiring-signal-v1/README.md)
-- [v0.2.1 Release Notes](docs/releases/v0.2.1.md)
-- [v0.2.0 Release Notes](docs/releases/v0.2.0.md)
-- [v0.1.9 Release Notes](docs/releases/v0.1.9.md)
-- [v0.1.8 Release Notes](docs/releases/v0.1.8.md)
-- [v0.1.7 Release Notes](docs/releases/v0.1.7.md)
-- [v0.1.6 Release Notes](docs/releases/v0.1.6.md)
-- [v0.1.5 Release Notes](docs/releases/v0.1.5.md)
-- [v0.1.4 Release Notes](docs/releases/v0.1.4.md)
-- [v0.1.3 Release Notes](docs/releases/v0.1.3.md)
-- [v0.1.2 Release Notes](docs/releases/v0.1.2.md)
-- [v0.1.1 Release Notes](docs/releases/v0.1.1.md)
-- [v0.1.0 Release Notes](docs/releases/v0.1.0.md)
-- [Controlled Review Workflow](docs/operations/controlled-review-workflow.md)
-- [Evidence Verification Workflow](docs/operations/evidence-verification-workflow.md)
+- [Getting Started](../getting-started.md)
+- [Contributing](../../CONTRIBUTING.md)
+- [Agent Integration](../AGENT_INTEGRATION.md)
+- [API Contract](api-contract.md)
+- [Strict Citation Profile](strict-citation-profile.md)
+- [Data Models](data-models.md)
+- [Agent Evaluation Regression Gate](agent-evaluation-regression-gate.md)
+- [Agent Evaluation Sensitivity Gate v2](agent-evaluation-sensitivity-gate.md)
+- [Bounded Live Producer Evaluation](bounded-live-producer-evaluation.md)
+- [Durable Run Failure Cause Proof](../evidence/run-failure-cause-v1.md)
+- [Secure Local Runtime v1 Proof](../evidence/secure-local-runtime-v1.md)
+- [Secure Local Runtime Operations](../operations/secure-local-runtime.md)
+- [Talent Hiring Signal Benchmark v1](../../benchmarks/talent-hiring-signal-v1/README.md)
+- [v0.2.1 Release Notes](../releases/v0.2.1.md)
+- [v0.2.0 Release Notes](../releases/v0.2.0.md)
+- [v0.1.9 Release Notes](../releases/v0.1.9.md)
+- [v0.1.8 Release Notes](../releases/v0.1.8.md)
+- [v0.1.7 Release Notes](../releases/v0.1.7.md)
+- [v0.1.6 Release Notes](../releases/v0.1.6.md)
+- [v0.1.5 Release Notes](../releases/v0.1.5.md)
+- [v0.1.4 Release Notes](../releases/v0.1.4.md)
+- [v0.1.3 Release Notes](../releases/v0.1.3.md)
+- [v0.1.2 Release Notes](../releases/v0.1.2.md)
+- [v0.1.1 Release Notes](../releases/v0.1.1.md)
+- [v0.1.0 Release Notes](../releases/v0.1.0.md)
+- [Controlled Review Workflow](../operations/controlled-review-workflow.md)
+- [Evidence Verification Workflow](../operations/evidence-verification-workflow.md)
 
 ## 已知边界
 
@@ -459,8 +459,8 @@ PYTHON_DOTENV_DISABLED=1 python scripts/evidence_gated_loop_gate.py check
 {"match":true,"record_status":"valid","status":"valid"}
 ```
 
-详情见 [Evidence-Gated Loop Kernel](docs/reference/evidence-gated-loop-kernel.md)
-及其 [canonical JSON](docs/evidence/evidence-gated-loop-kernel-v1.json)。
+详情见 [Evidence-Gated Loop Kernel](evidence-gated-loop-kernel.md)
+及其 [canonical JSON](../evidence/evidence-gated-loop-kernel-v1.json)。
 这项 provider-free contract proof 不是运行时自修改，也不证明 live-provider
 strict success 或生产可靠性。v0.1.7 release preparation 记录后续独立人工审查的
 repository release decision，canonical episode 的 hold 决策仍是历史证据。
@@ -483,8 +483,8 @@ PYTHON_DOTENV_DISABLED=1 python \
 stale-owner fencing、keyed replay、migration restore 与 old-source rollback
 verification。implementation phase 保留 release hold；v0.1.7 是后续独立人工
 审查的 repository release decision；本 README 本身不证明 tag 或 GitHub Release
-已发布。操作边界见 [runbook](docs/operations/run-execution-recovery.md)。
+已发布。操作边界见 [runbook](../operations/run-execution-recovery.md)。
 
 ## License
 
-MIT. See [LICENSE](./LICENSE).
+MIT. See [LICENSE](../../LICENSE).

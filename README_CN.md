@@ -4,7 +4,7 @@
 
 > 面向现场交付工程师（FDE）的 **Decision Copilot**。**Fieldwork Vision 案头**将零散现场笔记、分角色访谈、动态补件与机会诊断收进同一个可溯源的本地工作台——联动 **MKE** 回查 PDF 原文，按需联动 **Decision Research** 补充公开研究。
 
-[在线导览（Vision Desk）](https://itao-ai.github.io/decision-research-agent/) · [文档地图](docs/README.md) · [最新稳定版 v0.2.2](https://github.com/iTao-AI/decision-research-agent/releases/tag/v0.2.2) · [系统架构](docs/architecture.md)
+[在线导览（Vision Desk）](https://itao-ai.github.io/decision-research-agent/) · [文档地图](docs/README.md) · [最新稳定版 v0.2.2](https://github.com/iTao-AI/decision-research-agent/releases/latest) · [系统架构](docs/architecture.md)
 
 ![DRA v0.2.2 Vision 案头 — 业务脉络与竞争性解释](examples/fieldwork/vision-desk-tour/assets/discovery.png)
 
@@ -78,3 +78,12 @@ PYTHON_DOTENV_DISABLED=1 LANGSMITH_TRACING=false LANGCHAIN_TRACING_V2=false \
 
 - [文档地图](docs/README.md) · [系统架构](docs/architecture.md) · [框架与运行时边界](docs/decisions/framework-runtime-boundaries.md) · [运行与验证契约](docs/reference/runtime-and-verification-cn.md) · [评测与证据索引](docs/evidence/README.md) · [可检查研究发现](docs/operations/research-evidence-delivery.md)（[原生证明](docs/evidence/research-evidence-delivery-v1.md)） · [安全说明](SECURITY.md)
 - License: [MIT](LICENSE)
+
+<details>
+<summary>更多参考契约与历史版本说明</summary>
+
+- [API 契约](docs/reference/api-contract.md) · [Secure Local Runtime Operations](docs/operations/secure-local-runtime.md) ([Secure Local Runtime v1 Proof](docs/evidence/secure-local-runtime-v1.md)) · [Bounded Live Producer Evaluation](docs/reference/bounded-live-producer-evaluation.md) · [Evidence-Gated Loop Kernel](docs/reference/evidence-gated-loop-kernel.md) ([canonical JSON](docs/evidence/evidence-gated-loop-kernel-v1.json))
+- [v0.2.2 发布说明](docs/releases/v0.2.2.md) · [v0.2.1 发布说明](docs/releases/v0.2.1.md) · [v0.2.0 Release Notes](docs/releases/v0.2.0.md) · [v0.1.9 Release Notes](docs/releases/v0.1.9.md) ([v0.1.9 tag](https://github.com/iTao-AI/decision-research-agent/releases/tag/v0.1.9)) · [v0.1.8 Release Notes](docs/releases/v0.1.8.md)
+
+</details>
+

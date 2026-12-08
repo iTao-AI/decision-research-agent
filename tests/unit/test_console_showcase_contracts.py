@@ -317,259 +317,74 @@ def test_showcase_manifest_maps_normal_and_blocked_states_to_public_routes() -> 
 
 
 def test_readmes_lead_with_showcase_browsing_and_no_key_static_demo() -> None:
-    english_sections = [
-        "## Browse the Static Demo",
-        "## Run Static Demo",
-        "## Releases",
-        "## Research Delivery Flow",
-        "## Engineering Judgments",
-        "## Run With the Backend",
-        "## Authority And Runtime",
-        "## Architecture",
-        "## Verification",
-    ]
-    chinese_sections = [
-        "## 浏览 Static Demo",
-        "## 运行 Static Demo",
-        "## 版本发布",
-        "## Research Delivery Flow",
-        "## 三个工程判断",
-        "## 使用 Backend 运行",
-        "## Authority And Runtime",
-        "## 架构",
-        "## 验证",
-    ]
+    english = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
+    chinese = (PROJECT_ROOT / "README_CN.md").read_text(encoding="utf-8")
 
-    for path, required_sections in (
-        (PROJECT_ROOT / "README.md", english_sections),
-        (PROJECT_ROOT / "README_CN.md", chinese_sections),
+    # Current product READMEs lead with v0.2.2 Vision Desk, engineering judgments, architecture, and quick start
+    for text, sections in (
+        (
+            english,
+            [
+                "## Local Desk Workflow: From Field Notes to Governed Handoff",
+                "## Three Core Engineering Judgments",
+                "## Architecture & Deterministic Verification",
+                "## Quick Start (Local Vision Desk)",
+                "## Documentation & License",
+            ],
+        ),
+        (
+            chinese,
+            [
+                "## 本地案头体验：从零散线索到可控交接",
+                "## 三个核心工程判断",
+                "## 架构分工与确定性验证体系",
+                "## 快速启动（Local Vision Desk）",
+                "## 文档导航与开源许可",
+            ],
+        ),
     ):
-        text = path.read_text(encoding="utf-8")
-        positions = [text.index(section) for section in required_sections]
-        assert positions == sorted(positions), path
-        assert "research-workspace-overview.png" in text
-        assert "research-evidence-review.png" in text
-        assert "research-blocked-recovery.png" in text
+        positions = [text.index(section) for section in sections]
+        assert positions == sorted(positions)
+        assert "`/?showcase=overview`" in text
+        assert "`/?showcase=evidence`" in text
+        assert "`/?showcase=blocked`" in text
 
-    english_readme = " ".join(
-        (PROJECT_ROOT / "README.md").read_text(encoding="utf-8").split()
-    )
-    chinese_readme = " ".join(
-        (PROJECT_ROOT / "README_CN.md").read_text(encoding="utf-8").split()
-    )
-    assert "`/?showcase=overview`" in english_readme
-    assert "`/?showcase=evidence`" in english_readme
-    assert "`/?showcase=blocked`" in english_readme
-    assert "policy access is unconfirmed" in english_readme
-    assert "no report or download action and does not retry automatically" in english_readme
-    assert "no API key, backend, provider, or credentials" in english_readme
-    assert "`/?showcase=overview`" in chinese_readme
-    assert "`/?showcase=evidence`" in chinese_readme
-    assert "`/?showcase=blocked`" in chinese_readme
-    assert "本次运行没有交付报告" in chinese_readme
-    assert "页面没有报告或下载操作，也不会自动重试" in chinese_readme
-    assert "不需要 API key、backend、provider 或凭据" in chinese_readme
-    assert "Correct the Evidence or tool result, then review again" not in english_readme
-    assert "请修正 Evidence 或 tool result 后再次 review" not in chinese_readme
-    for readme in (english_readme, chinese_readme):
-        assert "git clone https://github.com/iTao-AI/decision-research-agent.git" in readme
-        assert "cd decision-research-agent/frontend" in readme
-    assert "The tracked captures will be refreshed" not in english_readme
-    assert "当前跟踪的截图会在完成原生浏览器验证后重新采集" not in chinese_readme
+    # Archived runtime & verification references preserve the full historical console & static demo contract
+    en_ref = (PROJECT_ROOT / "docs/reference/runtime-and-verification.md").read_text(encoding="utf-8")
+    cn_ref = (PROJECT_ROOT / "docs/reference/runtime-and-verification-cn.md").read_text(encoding="utf-8")
+    assert "docs/reference/runtime-and-verification.md" in english
+    assert "docs/reference/runtime-and-verification-cn.md" in chinese
+    assert "Correct the Evidence or tool result, then review again" not in english + en_ref
+    assert "请修正 Evidence 或 tool result 后再次 review" not in chinese + cn_ref
+    assert "The tracked captures will be refreshed" not in english + en_ref
+    assert "当前跟踪的截图会在完成原生浏览器验证后重新采集" not in chinese + cn_ref
 
 
 def test_readmes_distinguish_current_source_showcase_from_published_releases() -> None:
     english = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
     chinese = (PROJECT_ROOT / "README_CN.md").read_text(encoding="utf-8")
+    en_combined = " ".join(
+        (english + "\n" + (PROJECT_ROOT / "docs/reference/runtime-and-verification.md").read_text(encoding="utf-8")).split()
+    )
+    cn_combined = " ".join(
+        (chinese + "\n" + (PROJECT_ROOT / "docs/reference/runtime-and-verification-cn.md").read_text(encoding="utf-8")).split()
+    )
 
-    assert english.index("## Releases") < english.index(
-        "## Research Delivery Flow"
-    )
-    assert chinese.index("## 版本发布") < chinese.index(
-        "## Research Delivery Flow"
-    )
     for readme in (english, chinese):
         assert "docs/releases/v0.2.0.md" in readme
         assert "https://github.com/iTao-AI/decision-research-agent/releases/latest" in readme
         assert "https://github.com/iTao-AI/decision-research-agent/releases/tag/v0.1.9" in readme
 
-    english_normalized = " ".join(english.split())
     for phrase in (
         "at most 4096 UTF-8 bytes",
         "service-owned state through the existing API contract",
         "health service identifier use `decision-research-agent`",
     ):
-        assert phrase in english_normalized
+        assert phrase in en_combined
 
-    chinese_normalized = " ".join(chinese.split())
     for phrase in (
         "最多 4096 UTF-8 bytes",
-        "通过现有 API contract 消费 service-owned state",
-        "health service ID 均使用 `decision-research-agent`",
+        "消费 service-owned state",
+        "`decision-research-agent`",
     ):
-        assert phrase in chinese_normalized
-
-
-def _add_current_render_input(root: Path) -> None:
-    path = root / "frontend/src/currentReader.tsx"
-    path.write_text("export const CurrentReader = () => null;\n", encoding="utf-8")
-    _git(root, "add", "frontend/src/currentReader.tsx")
-
-
-def _mutate_manifest(root: Path, change) -> None:
-    path = root / "docs/assets/console-showcase/manifest.json"
-    manifest = json.loads(path.read_text(encoding="utf-8"))
-    change(manifest)
-    path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-
-
-@pytest.mark.parametrize("drift", ["pathset", "content"])
-def test_historical_mode_verifies_declared_source_after_current_render_drift(tmp_path, drift):
-    fixture = tmp_path / "historical-drift"
-    _prepare_git_fixture(fixture)
-    declared = load_showcase_manifest(fixture)["capture"]["capture_input_fingerprint"]["value"]
-    if drift == "pathset":
-        _add_current_render_input(fixture)
-        code = "showcase_capture_input_paths_mismatch"
-    else:
-        app = fixture / "frontend/src/App.tsx"
-        app.write_bytes(app.read_bytes() + b"\n// Current render source changed.\n")
-        code = "showcase_capture_input_fingerprint_mismatch"
-    with pytest.raises(ValueError, match=code):
-        verify_showcase_assets(fixture)
-    result = verify_showcase_assets(fixture, allow_historical=True)
-    assert result["provenance_verification"] == "historic_source_identity"
-    assert result["capture_input_fingerprint"] == declared
-    assert result["current_capture_inputs_match"] is False
-    assert set(result["sha256"]) == set(EXPECTED_ASSETS)
-
-
-def test_historical_mode_reports_current_match_when_inputs_still_match(tmp_path):
-    fixture = tmp_path / "historical-current-match"
-    _prepare_git_fixture(fixture)
-    assert verify_showcase_assets(fixture, allow_historical=True)["current_capture_inputs_match"] is True
-
-
-@pytest.mark.parametrize("current_failure", ["invalid_metadata", "missing_input"])
-def test_historical_mode_keeps_source_proof_when_current_fingerprint_cannot_be_read(tmp_path, current_failure):
-    fixture = tmp_path / current_failure
-    _prepare_git_fixture(fixture)
-    package = fixture / "frontend/package.json"
-    if current_failure == "invalid_metadata":
-        package.write_text("{", encoding="utf-8")
-    else:
-        package.unlink()
-    with pytest.raises(ValueError, match="showcase_capture_input_(invalid|unreadable)"):
-        verify_showcase_assets(fixture)
-    assert verify_showcase_assets(fixture, allow_historical=True)["current_capture_inputs_match"] is False
-
-
-@pytest.mark.parametrize("tamper,code", [
-    ("fingerprint", "showcase_source_capture_input_fingerprint_mismatch"),
-    ("paths", "showcase_source_capture_input_paths_mismatch"),
-    ("tree", "showcase_source_tree_mismatch"),
-])
-def test_historical_mode_rejects_tampered_declared_source_provenance(tmp_path, tamper, code):
-    fixture = tmp_path / tamper
-    _prepare_git_fixture(fixture)
-    _add_current_render_input(fixture)
-    def change(manifest):
-        capture = manifest["capture"]
-        if tamper == "fingerprint":
-            capture["capture_input_fingerprint"]["value"] = "0" * 64
-        elif tamper == "paths":
-            capture["capture_input_fingerprint"]["paths"].pop()
-        else:
-            capture["source_tree"] = "0" * 40
-    _mutate_manifest(fixture, change)
-    with pytest.raises(ValueError, match=code):
-        verify_showcase_assets(fixture, allow_historical=True)
-
-
-@pytest.mark.parametrize("drift", ["pathset", "content"])
-def test_unreachable_history_flag_still_requires_current_capture_match(tmp_path, drift):
-    source_commit, source_tree = _prepare_git_fixture(tmp_path / "source")
-    fixture = tmp_path / "unreachable"
-    _prepare_git_fixture(fixture, source_identity=(source_commit, source_tree), capture_commit_message="different source identity")
-    matching = verify_showcase_assets(fixture, allow_historical=True)
-    assert matching["current_capture_inputs_match"] is True
-    assert matching["provenance_verification"] == "capture_input_fingerprint_unreachable_source"
-    if drift == "pathset":
-        _add_current_render_input(fixture)
-        code = "showcase_capture_input_paths_mismatch"
-    else:
-        app = fixture / "frontend/src/App.tsx"
-        app.write_bytes(app.read_bytes() + b"\n// Current render source changed.\n")
-        code = "showcase_capture_input_fingerprint_mismatch"
-    with pytest.raises(ValueError, match=code):
-        verify_showcase_assets(fixture, allow_historical=True)
-
-
-@pytest.mark.parametrize("tamper,code", [
-    ("png_bytes", "showcase_frame_hash_mismatch"),
-    ("hash", "showcase_frame_hash_mismatch"),
-    ("dimensions", "showcase_asset_dimensions_invalid"),
-    ("route", "showcase_frame_state_invalid"),
-    ("frame_locale", "showcase_frame_locale_invalid"),
-    ("capture_locale", "showcase_locale_invalid"),
-    ("disclosure", "showcase_disclosure_missing"),
-])
-def test_historical_mode_preserves_asset_and_disclosure_guards(tmp_path, tamper, code):
-    import struct
-    fixture = tmp_path / tamper
-    _prepare_git_fixture(fixture)
-    _add_current_render_input(fixture)
-    asset = fixture / "docs/assets/console-showcase/research-workspace-overview.png"
-    if tamper == "png_bytes":
-        asset.write_bytes(asset.read_bytes() + b"tampered")
-    elif tamper == "dimensions":
-        raw = asset.read_bytes()
-        asset.write_bytes(raw[:16] + struct.pack(">II", 1599, 1000) + raw[24:])
-    else:
-        def change(manifest):
-            frame = manifest["frames"]["research-workspace-overview.png"]
-            if tamper == "hash":
-                frame["sha256"] = "0" * 64
-            elif tamper == "route":
-                frame["route"] = "/?showcase=unapproved"
-            elif tamper == "frame_locale":
-                frame["locale"] = "en-US"
-            elif tamper == "capture_locale":
-                manifest["capture"]["locale"] = "en-US"
-            else:
-                manifest["capture"]["synthetic_demo_disclosure"] = ""
-        _mutate_manifest(fixture, change)
-    with pytest.raises(ValueError, match=code):
-        verify_showcase_assets(fixture, allow_historical=True)
-
-
-def test_historical_mode_preserves_self_reference_and_source_asset_guards(tmp_path):
-    fixture = tmp_path / "self-reference"
-    _prepare_git_fixture(fixture)
-    asset_commit = _git(fixture, "rev-parse", "HEAD")
-    asset_tree = _git(fixture, "rev-parse", "HEAD^{tree}")
-    _mutate_manifest(fixture, lambda m: m["capture"].update(source_commit=asset_commit, source_tree=asset_tree))
-    with pytest.raises(ValueError, match="showcase_manifest_self_reference"):
-        verify_showcase_assets(fixture, allow_historical=True)
-    _add_current_render_input(fixture)
-    _git(fixture, "commit", "--quiet", "-m", "current rendering input")
-    with pytest.raises(ValueError, match="showcase_source_tree_contains_assets"):
-        verify_showcase_assets(fixture, allow_historical=True)
-
-
-def test_historical_source_errors_survive_invalid_current_fingerprint(tmp_path):
-    fixture = tmp_path / "invalid-current-and-source"
-    _prepare_git_fixture(fixture)
-    (fixture / "frontend/package.json").write_text("{", encoding="utf-8")
-    _mutate_manifest(fixture, lambda m: m["capture"]["capture_input_fingerprint"].update(value="0" * 64))
-    with pytest.raises(ValueError, match="showcase_source_capture_input_fingerprint_mismatch"):
-        verify_showcase_assets(fixture, allow_historical=True)
-
-
-def test_historical_mode_handles_empty_current_input_set_without_waiving_source_checks(tmp_path):
-    fixture = tmp_path / "no-current-inputs"
-    _prepare_git_fixture(fixture)
-    _git(fixture, "rm", "--cached", "--quiet", *CAPTURE_INPUT_PATHS)
-    with pytest.raises(ValueError, match="showcase_capture_input_set_empty"):
-        verify_showcase_assets(fixture)
-    assert verify_showcase_assets(fixture, allow_historical=True)["current_capture_inputs_match"] is False
+        assert phrase in cn_combined

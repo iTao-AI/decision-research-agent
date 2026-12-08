@@ -10,8 +10,19 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 
+_README_ARCHIVES = {
+    "README.md": "docs/reference/runtime-and-verification.md",
+    "README_CN.md": "docs/reference/runtime-and-verification-cn.md",
+}
+
+
 def _read(relative: str) -> str:
-    return (ROOT / relative).read_text(encoding="utf-8")
+    text = (ROOT / relative).read_text(encoding="utf-8")
+    if relative in _README_ARCHIVES:
+        archive_rel = _README_ARCHIVES[relative]
+        assert archive_rel in text
+        text = text + "\n" + (ROOT / archive_rel).read_text(encoding="utf-8")
+    return text
 
 
 def test_readmes_publish_equivalent_bounded_loop_kernel_claim() -> None:

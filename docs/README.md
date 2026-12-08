@@ -48,6 +48,8 @@ console, API and first-party Tool Client.
 
 ## Reference
 
+- [Runtime, CLI, API & Verification Reference](reference/runtime-and-verification.md) ([中文](reference/runtime-and-verification-cn.md)) — complete Tool Client commands, Core API surface, controlled feature flags, 9 Required CI proofs, and Evidence-Gated Loop Kernel details.
+
 - [Observation Contract](reference/observation-contract.md) — closed,
   provider-free WebSocket, `stream_writer`, console, and telemetry metadata.
 - [API Contract](reference/api-contract.md) — REST, WebSocket, authentication,
@@ -161,6 +163,9 @@ are retained in its
   source review, human working drafts and isolated public research.
 - [v0.2.0 Release Notes](releases/v0.2.0.md) — local Fieldwork, after-sales
   review and task feedback, supplemental research, and source reproduction.
+<details>
+<summary>Historical Release Notes (v0.1.0 – v0.1.9)</summary>
+
 - [v0.1.9 Release Notes](releases/v0.1.9.md) — historical stable Console
   showcase and provenance, Node 22/24 maintenance, bounded Live Backend
   question input, failure diagnosis, and GET-only known-run reattachment.
@@ -191,6 +196,9 @@ are retained in its
 - [v0.1.1 Release Notes](releases/v0.1.1.md) — historical console,
   downstream-consumer and Agent evaluation contract gates.
 - [v0.1.0 Release Notes](releases/v0.1.0.md) — migration, rollback, and release gates.
+
+</details>
+
 - [Contributing](../CONTRIBUTING.md) — contributor setup and verification.
 
 Completed implementation history is retained in Git. Current contracts live in

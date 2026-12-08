@@ -83,7 +83,7 @@ PYTHON_DOTENV_DISABLED=1 LANGSMITH_TRACING=false LANGCHAIN_TRACING_V2=false \
 <summary>更多参考契约与历史版本说明</summary>
 
 - [API 契约](docs/reference/api-contract.md) · [Secure Local Runtime Operations](docs/operations/secure-local-runtime.md) ([Secure Local Runtime v1 Proof](docs/evidence/secure-local-runtime-v1.md)) · [Bounded Live Producer Evaluation](docs/reference/bounded-live-producer-evaluation.md) · [Evidence-Gated Loop Kernel](docs/reference/evidence-gated-loop-kernel.md) ([canonical JSON](docs/evidence/evidence-gated-loop-kernel-v1.json))
-- [v0.2.2 发布说明](docs/releases/v0.2.2.md) · [v0.2.1 发布说明](docs/releases/v0.2.1.md) · [v0.2.0 Release Notes](docs/releases/v0.2.0.md) · [v0.1.9 Release Notes](docs/releases/v0.1.9.md) ([v0.1.9 tag](https://github.com/iTao-AI/decision-research-agent/releases/tag/v0.1.9)) · [v0.1.8 Release Notes](docs/releases/v0.1.8.md)
+- [v0.2.2 发布说明](docs/releases/v0.2.2.md) · [v0.2.1 发布说明](docs/releases/v0.2.1.md) · [v0.2.0 Release Notes](docs/releases/v0.2.0.md) · [v0.1.9 Release Notes](docs/releases/v0.1.9.md) ([v0.1.9 tag](https://github.com/iTao-AI/decision-research-agent/releases/tag/v0.1.9)) · [v0.1.8 Release Notes](docs/releases/v0.1.8.md) · [v0.1.7 Release Notes](docs/releases/v0.1.7.md) · [v0.1.6 Release Notes](docs/releases/v0.1.6.md) · [v0.1.5 Release Notes](docs/releases/v0.1.5.md) · [v0.1.4 Release Notes](docs/releases/v0.1.4.md) · [v0.1.3 Release Notes](docs/releases/v0.1.3.md) · [v0.1.2 Release Notes](docs/releases/v0.1.2.md) · [v0.1.1 Release Notes](docs/releases/v0.1.1.md) · [v0.1.0 Release Notes](docs/releases/v0.1.0.md)
 
 </details>
 

@@ -2,93 +2,82 @@
 
 ## Status
 
-Candidate design (pending independent Codex design review and owner approval).
-This specification proposes an opt-in, self-hosted observability and diagnostics
+Candidate design — **Revision 2** (updated after Coco's Round-1 independent
+architecture review on PR #199; pending re-review and owner approval). This
+specification proposes an opt-in, self-hosted observability and diagnostics
 integration with Ant AI Vision (`v0.6.1`, Apache 2.0). It does **not** claim
 that AI Vision integration is currently implemented, released, or present in
 `v0.2.2`. No runtime code, dependency lock, or hosted release is modified in
 this design PR.
 
-## 1. Goal And Problem Statement
+## 1. Goal, Incremental Value, And Non-Goals
 
-DRA currently has three complementary observability mechanisms, each with a
-deliberate boundary:
+DRA already owns three bounded observability mechanisms:
 
-1. **Application-owned closed observation contract** (`docs/reference/observation-contract.md`):
+1. **Closed local observation contract** (`docs/reference/observation-contract.md`):
    process-local `dra.monitor-event.v1` and `dra.telemetry-record.v1` (FIFO 500
-   records per execution, lost on restart, intentionally strips raw arguments,
-   results, prompts, and exceptions).
+   records per execution, lost on restart, intentionally flat and stripped of
+   raw arguments, results, prompts, and exceptions).
 2. **In-process token collector** (`agent/token_tracking.py`):
-   `TokenTrackingCallbackHandler` records coarse prompt/completion totals using
-   static `DEFAULT_PRICING` / `TOKEN_PRICING_JSON` in memory; historical live
-   observations (such as `docs/evidence/bounded-live-producer-v1.md`) still
-   record `cost and search cost remain not_observed`.
+   coarse thread-level totals in memory; historical live observations
+   (`docs/evidence/bounded-live-producer-v1.md`) still record
+   `cost and search cost remain not_observed`.
 3. **Privacy-first hosted LangSmith tracing** (`docs/observability.md`):
    requires `LANGSMITH_HIDE_INPUTS=true` and `LANGSMITH_HIDE_OUTPUTS=true` by
-   default because traces leave the operator host to a hosted SaaS endpoint.
-   Operators therefore cannot inspect prompt/tool payloads, compare two runs
-   side by side, run deterministic or LLM-backed post-hoc diagnostics, or
-   capture cancelled streaming generations reliably on a self-hosted stack.
+   default because traces leave the host to a SaaS endpoint.
 
-This design evaluates integrating **Ant AI Vision** (`antgroup/ai-vision`,
-self-hosted All-in-One or Docker/K8s + OceanBase/seekdb) to close four concrete
-gaps while strictly preserving DRA's existing authority, privacy, and test
-boundaries:
+### Minimal Phase 1 Troubleshooting Scenario (Why Phase 1 Must Deliver Net-New Value)
 
-- **Self-hosted runtime tracing with optional full payload inspection** on
-  operator-controlled infrastructure (no mandatory cloud egress).
-- **Honest token usage and retroactive cost analysis** using AI Vision's model
-  pricing tables and explicit `null`-vs-`0` usage coverage semantics.
-- **Reliable cancellation telemetry for async DeepAgents streams** by reusing
-  AI Vision's request-owned `streaming_lifecycle` pattern
-  (`CancellationCallbackHandler` + `managed_stream`).
-- **Continuous post-hoc diagnostics & regression comparison** (side-by-side
-  trace comparison, built-in/specialist AgentLens diagnosers, and optional
-  OpenShell `pytest` sandbox rules), alongside **Coding Agent observability**
-  (Codex `cdxhooks` and Claude Code `cchooks`) for DRA's governed engineering
-  workflow.
+Merely forwarding DRA's already-owned `observation_contract` fields via manual
+SDK observation calls would duplicate existing flat metadata without adding
+material diagnostic depth, per-LLM-call token/cost visibility, or AgentLens
+rule coverage.
+
+Instead, Phase 1 targets one concrete, high-value troubleshooting scenario for
+ordinary Research runs:
+
+> **Scenario**: The same research question runs twice (or one run slows down,
+> retries, or is cancelled mid-stream). An operator opens self-hosted AI Vision,
+> locates both executions by `run_id` / `segment_id` (grouped under
+> `thread_id`), and without exposing raw prompts, tool bodies, or exception
+> text in default `privacy` mode, can immediately answer:
+> 1. **Where time went inside the DeepAgents graph**: exact parent-child
+>    waterfall across coordinator, named researcher subgraphs, LLM generations,
+>    and tool calls.
+> 2. **Exact cancellation or failure cut-off**: which child generation/tool was
+>    in flight when cancelled/timed out, with `ERROR` status and `complete=false`
+>    instead of silently disappearing.
+> 3. **Per-LLM-call token usage & cost delta**: which model invocation drove
+>    token/cost growth across the two runs (using AI Vision's native pricing
+>    table and honest `null`-vs-`0` coverage).
+> 4. **Structural anomaly detection**: zero-LLM-cost AgentLens rules
+>    (`common/tool_success`, `common/stuck_loop`, `common/total_latency`) on
+>    persisted self-hosted traces.
 
 ### Non-Goals
 
 - Do **not** move `ResearchRun`, `EvidenceLedger`, canonical artifacts, review
   decisions, verification state, or failure-cause authority into AI Vision or
   Langfuse traces.
-- Do **not** weaken or bypass `docs/reference/observation-contract.md` or
+- Do **not** weaken `docs/reference/observation-contract.md` or
   `fieldwork/diagnosis_runtime.py`'s strict callback/trace isolation.
 - Do **not** replace DRA's deterministic CI release gates
   (`agent-evaluation-v1/v2`, `research-evidence-delivery-v1`,
   `evidence-gated-loop-v1`) with AgentLens Quality Board scores.
-- Do **not** introduce mandatory runtime dependencies, hosted SaaS lock-in, or
-  prompt/dataset management workflows (where Langfuse remains stronger).
+- Do **not** include Fieldwork summary spans, MKE `TRACEPARENT` propagation,
+  OpenShell sandbox rules, or Codex/Claude Code developer hooks in DRA's
+  Phase 1 release gate (these are tracked separately as optional companion or
+  future tracks).
 
 ## 2. Technology Selection And Integration Options
 
-Four candidate integration paths were evaluated against DRA's current runtime
-(`deepagents==0.6.11`, `langchain==1.3.10`, `langchain-core==1.4.8`,
-`langgraph==1.2.6`, Python 3.11) and AI Vision `v0.6.1` source:
-
-| Option | Mechanism | Reuse & Fidelity | Maintenance & Risk | Decision |
+| Option | Mechanism | Incremental Value & Reuse | Maintenance & Risk | Decision |
 | --- | --- | --- | --- | --- |
-| **A. Langfuse Python SDK OTLP -> Self-Hosted AI Vision + `streaming_lifecycle`** | Optional `langfuse>=5.0.2,<6` (`CallbackHandler`) exporting gzip OTLP protobuf to AI Vision `/api/public/otel/v1/traces`; request-scoped `CancellationCallbackHandler` + `managed_stream` | Reuses AI Vision's officially verified DeepAgents/LangGraph path; lands directly in AI Vision's SigNoz/OB store so **AgentLens diagnostics work** | Low integration code; requires local venv check against `langchain-core==1.4.8` / `deepagents==0.6.11` (AI Vision validated `1.6.6` / `0.7.21`) | **Recommended for Main Research (Phase 1)** |
-| **B. Manual OpenTelemetry OTLP Exporter** | Hand-rolled OTel `TracerProvider` + custom `BaseCallbackHandler` mapping LangChain events to `gen_ai.*` / `agentic.*` attributes | Zero Langfuse SDK dependency | High maintenance; must manually track AI Vision's evolving `agentic.*` / `gen_ai.*` conventions and streaming-cancel edge cases | **Rejected for Main Research**; kept as minimal fallback pattern only for Phase 3 Fieldwork privacy-only summary spans |
-| **C. NVIDIA NeMo Relay** | Route LLM/framework telemetry through NeMo Relay `0.9.3` OTLP/HTTP | Supports framework middleware | AI Vision `KNOWN_ISSUES.md` documents missing HTTP 503 retry (`NR-001`), managed streaming/TTFT limits (`NR-002`), and Windows Py3.12 timestamp inversion (`NR-003`) | **Rejected** |
-| **D. External Langfuse Server as AI Vision Data Source** | Deploy standalone Langfuse and attach it as an external `DataSource(source_system="langfuse")` in AI Vision | Reuses Langfuse UI + prompt management | AI Vision `architecture-overview.md` and `README.zh-CN.md` explicitly state **AgentLens diagnostics cannot run on external Langfuse sources** | **Rejected** |
-
-### Why Option A Wins
-
-1. **Zero duplicate instrumentation**: `langfuse.langchain.CallbackHandler`
-   automatically captures DeepAgents coordinator, named researcher subgraphs,
-   tool spans, and LLM generations without invasive changes to
-   `agent/main_agent.py` or `agent/research_agents.py`.
-2. **Direct AgentLens compatibility**: Traces ingested via AI Vision's Langfuse
-   OTLP endpoint (`/api/public/otel/v1/traces`) are stored natively in
-   SigNoz/OceanBase (`seekdb` in All-in-One), unlocking Trace comparison,
-   model pricing re-estimation, and AgentLens diagnosers immediately.
-3. **Solves real async streaming cancellation drops**: AI Vision's
-   `agent-plugins/langfuse/streaming_lifecycle.py` specifically addresses the
-   `langchain-core` `BaseChatModel.agenerate()` cancellation bug where
-   cancelling an outer task skips `on_llm_error` and silently drops open
-   generations.
+| **A1. Sanitized-Callback Structural Tree (`langfuse==5.3.0` OTLP + DRA Outbound Span Sanitizer + `StreamCancellationGuard`)** | Optional `langfuse` `CallbackHandler` on an isolated `TracerProvider` exporting OTLP protobuf/gzip to AI Vision `/api/public/otel/v1/traces`, guarded by a DRA-owned outbound `SpanProcessor` allowlist across all 5 OTLP surfaces | Delivers real net-new value in Phase 1 (subgraph waterfall, per-LLM-call tokens/cost, cancellation cut-off, two-run diff, zero-cost AgentLens rules) while enforcing a wire-verifiable privacy contract | Small, well-scoped adapter + sanitizer; avoids throwaway manual mirroring glue | **Recommended for Phase 1** |
+| **A0. Manual Observation-API Mirror of Closed Telemetry Only** | Emit manual SDK spans containing only `observation_contract.md` fields, deferring `CallbackHandler` | Lowest initial leakage surface | **Minimal net-new value over existing DRA telemetry** (no per-LLM-call token/cost, no subgraph LLM waterfall, no AgentLens structural rules); creates throwaway code once callback tree is added | **Rejected as Phase 1 target** |
+| **B. Manual OpenTelemetry LangChain Instrumentor** | Hand-rolled OTel `BaseCallbackHandler` mapping LangChain events to `gen_ai.*` / `agentic.*` | Zero Langfuse SDK dependency | High maintenance burden; must track AI Vision semantic conventions manually | **Rejected** |
+| **C. NVIDIA NeMo Relay** | Route telemetry through NeMo Relay `0.9.3` | Framework middleware | Documented upstream limits in AI Vision `KNOWN_ISSUES.md` (`NR-001` no 503 retry, `NR-002` streaming/TTFT limits, `NR-003` Windows Py3.12 timestamp inversion) | **Rejected** |
+| **D. External Langfuse Server Bridged to AI Vision** | Attach standalone Langfuse as external `DataSource` | Reuses Langfuse UI | AI Vision `architecture-overview.md` confirms **AgentLens diagnostics cannot run on external Langfuse sources** | **Rejected** |
 
 ## 3. Subsystem Responsibility And Authority Matrix
 
@@ -96,196 +85,185 @@ Four candidate integration paths were evaluated against DRA's current runtime
 | --- | --- | --- | --- |
 | **Application DB (`ResearchRun`, `EvidenceLedger`, artifacts, review)** | Sole business authority | **Unchanged** | Traces and AgentLens verdicts never alter run status, Evidence validity, or delivery readiness |
 | **Closed Observation Contract (`observation_contract.py`, WS, `/api/telemetry`)** | Privacy-safe, provider-free local runtime metadata | **Unchanged** | External tracing is never a fallback for closed telemetry; raw trace inputs never enter WS/telemetry API |
-| **Main Research Pipeline (`DeepAgentsHarness`, `ResearchExecutionService`)** | Executes `generic`, `generic-evidence-report`, `talent-hiring-signal` via `graph.astream(..., config={"callbacks": ...})` | **Opt-in Plane 1**: attaches request-scoped AI Vision/Langfuse callback + `managed_stream` when enabled | Fail-open telemetry: collector outage, timeout, or 503 must never fail a `ResearchRun` or lose frozen Evidence |
-| **Fieldwork Diagnosis (`fieldwork/diagnosis_runtime.py`, `fieldwork/mke.py`)** | Local single-operator workbench with explicit model-processing grants | **Isolated (Phase 1 untouched)**; optional Phase 3 post-run privacy-only structural span + `TRACEPARENT` to `mke` CLI | Preserve `model.callbacks` rejection, fresh `Context()`, `tracing_context(enabled=False, parent=False)`, and `config={"callbacks": []}` unconditionally |
-| **Dedicated Public Research (`agent/research_deployment.py`)** | Isolated public-method process spawned from Fieldwork | **Fail-closed by default**: reject `LANGFUSE_*` / `AIVISION_*` alongside `LANGSMITH_*` | No unapproved external telemetry egress from isolated public-research deployments |
-| **Existing LangSmith (`docs/observability.md`)** | Privacy-first hosted tracing | **Retained as alternative sink** | Mutually exclusive default (`DRA_TRACING_BACKEND=none|langsmith|aivision`) to prevent duplicate spans and ambiguous credentials |
-| **Existing Eval Harness (`benchmarks/`, `scripts/*_gate.py`)** | Deterministic CI release gates & sensitivity controls | **Unchanged primary release authority** | AgentLens complements Eval Harness for live/staging trace triage, cost analysis, and post-fix regression checks |
+| **Ordinary Research (`ResearchExecutionService`, `ExecutionObserver`, `DeepAgentsHarness`)** | Executes `generic`, `generic-evidence-report`, `talent-hiring-signal` via classic `graph.astream(..., subgraphs=True)` (default updates mode) | **Opt-in Phase 1**: service owns trace selection & segment lifecycle; observer injects per-run sanitized callback + cancellation guard; harness stays SDK-free | Fail-open at runtime (collector outage/503/timeout never fails a run); isolated `TracerProvider`; no process-wide auto-instrumentation; no callbacks bound on shared models |
+| **Strict Citation Finalizer (`api/strict_citation_finalization.py`)** | Post-graph single-invocation ID placement (`callbacks=[]`) | **Explicitly outside harness trace scope** | Acceptance must verify zero AI Vision spans on the real finalizer path (not relying solely on `callbacks=[]`) |
+| **Fieldwork Diagnosis (`fieldwork/diagnosis_runtime.py`)** | Local single-operator workbench with explicit model-processing grants | **Completely untouched in Phase 1** | Preserve `model.callbacks` rejection, fresh `Context()`, `tracing_context(enabled=False, parent=False)`, `config={"callbacks": []}`, and prove zero outbound OTLP requests |
+| **Dedicated Public Research (`agent/research_deployment.py`)** | Isolated public-method process spawned from Fieldwork | **Explicit fail-closed blocking matrix** | Reject all AI Vision / Langfuse / OTLP env vars (loopback and HTTPS alike) **before** provider/tracer init; prove zero outbound OTLP requests |
+| **Existing LangSmith (`docs/observability.md`)** | Privacy-first hosted tracing | **Retained with backward compatibility** | Unset `DRA_TRACING_BACKEND` preserves existing `LANGSMITH_TRACING` behavior; explicit `DRA_TRACING_BACKEND=aivision` enforces clean mutual exclusion |
+| **Existing Eval Harness (`benchmarks/`, `scripts/*_gate.py`)** | Deterministic CI release gates & sensitivity controls | **Unchanged primary release authority** | AgentLens complements Eval Harness for live/staging triage, cost analysis, and post-fix regression checks |
 
-## 4. Detailed Architecture And Integration Touchpoints
+## 4. Detailed Architecture And Contracts
 
-### 4.1 Plane 1: Main Research Opt-In Adapter (Phase 1)
+### 4.1 Lifecycle, Injection, And Isolated `TracerProvider`
 
 ```text
 FastAPI lifespan (startup / shutdown)
-  └─ init shared Langfuse client once (if DRA_TRACING_BACKEND=aivision)
-  └─ flush() + shutdown() on graceful shutdown only
+  ├─ validate DRA_TRACING_BACKEND & explicit AI Vision config (fail fast on bad config)
+  ├─ build isolated TracerProvider + PrivacySanitizingSpanProcessor + bounded BatchSpanProcessor
+  └─ bounded flush() + shutdown() on graceful exit only (independent drain)
 
-ResearchExecutionService
+ResearchExecutionService (owns trace selection & run/segment lifecycle)
   └─ AccumulatorExecutionObserver
        ├─ TokenTrackingCallbackHandler (existing, unchanged)
-       └─ [opt-in] AIVisionRequestTracer (lazy-imported)
-            ├─ per-request CancellationCallbackHandler (run_inline=True)
-            ├─ propagate_attributes(session_id=thread_id, tags=[profile_id, ...])
-            └─ root observation(name="dra.research_run", metadata={run_id, segment_id, profile_id})
-                 └─ DeepAgentsHarness.execute()
-                      └─ managed_stream(graph.astream(...), callback)
-                           └─ OTLP protobuf/gzip -> Antcollector -> seekdb/OceanBase -> AI Vision UI & AgentLens
+       └─ [opt-in] AIVisionSegmentTracer (lazy-imported, per-run instance)
+            ├─ isolated TracerProvider client (no global OTel override, no model-bound callbacks)
+            ├─ segment root span: name="dra.research_segment", metadata={run_id, segment_id, profile_id}
+            ├─ session grouping: session_id=thread_id (parallel runs on same thread_id get distinct traces)
+            └─ DeepAgentsHarness.execute()  [keeps updates + subgraphs=True contract]
+                 └─ StreamCancellationGuard(graph.astream(...), callback)
+                      └─ OTLP protobuf/gzip -> Antcollector -> seekdb/OceanBase -> AI Vision
 ```
 
-Key design rules for Plane 1:
+Key runtime contracts:
 
-1. **Configuration & Mutual Exclusion**:
-   - Introduce an explicit opt-in selector `DRA_TRACING_BACKEND` (`none` default,
-     `langsmith`, or `aivision`), plus standard AI Vision Langfuse variables
-     (`LANGFUSE_BASE_URL`, `LANGFUSE_PUBLIC_KEY` = Agent UUID,
-     `LANGFUSE_SECRET_KEY` = SpaceKey) and a privacy switch
-     `DRA_AIVISION_COLLECTION_MODE=privacy|full` (default `privacy` when
-     uncertain, `full` explicitly opt-in for local/self-hosted debugging).
-   - Never silently activate both LangSmith and AI Vision on the same run
-     unless an explicit override is added later; AI Vision's own Langfuse
-     guidance warns against duplicate tracing integrations per destination.
-2. **Lifecycle & Concurrency Safety**:
-   - Initialize the shared Langfuse client **once** at service startup (FastAPI
-     lifespan), never per request, and call `flush()` / `shutdown()` only at
-     service shutdown after active run tasks finish.
-   - Instantiate a **fresh `CancellationCallbackHandler` per run** (never shared
-     across concurrent runs), matching DRA's run-scoped isolation invariant in
-     `AGENTS.md`.
-   - Wrap `graph.astream(...)` in `DeepAgentsHarness.execute()` with a thin
-     context-manager hook supplied by the observer (no-op when tracing is
-     disabled) so `DeepAgentsHarness` stays decoupled from `langfuse` imports.
-3. **Privacy & Data Minimization**:
-   - In `privacy` mode, mask `input`/`output` on the root observation and
-     callback before OTLP export (preserving run/segment/profile metadata,
-     span hierarchy, timings, tool names, error types, and token usage).
-   - Never attach `API_SECRET`, `TAVILY_API_KEY`, DB credentials, or host
-     filesystem paths to span attributes.
-   - Set `LANGFUSE_MEDIA_UPLOAD_ENABLED=false` if multimedia payloads are ever
-     enabled, since AI Vision's Langfuse-compatible endpoint ingests OTLP
-     traces directly and does not host a Langfuse media upload service.
-4. **Fail-Open Guarantee**:
-   - Any SDK initialization error, OTLP export timeout, or collector 503 is
-     logged as a bounded non-fatal warning and **never** propagates into
-     `HarnessExecutionError` or `ResearchRun` terminal failure causes.
+1. **Startup Validation vs. Runtime Fail-Open**:
+   - **Unset `DRA_TRACING_BACKEND`**: preserve current behavior (existing
+     `LANGSMITH_TRACING` env toggle works unchanged; AI Vision stays off).
+   - **Explicit `DRA_TRACING_BACKEND=none`**: disable AI Vision and reject
+     conflicting active tracing configuration clearly (or explicitly turn off
+     tracing per documented precedence).
+   - **Explicit `DRA_TRACING_BACKEND=aivision`**: perform **fail-fast startup
+     validation** returning a fixed diagnostic if:
+     - optional `langfuse` package is not installed,
+     - required credentials (`LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`) are
+       missing,
+     - `LANGFUSE_BASE_URL` is omitted or invalid (**mandatory explicit
+       endpoint** because the Langfuse SDK defaults to cloud if omitted), or
+     - conflicting `LANGSMITH_TRACING=true` is simultaneously enabled.
+   - **After startup validation passes**, runtime telemetry is strictly
+     **fail-open**: collector unreachable, 401/403, 429, 503, and export
+     timeouts degrade cleanly with bounded queue limits and bounded shutdown
+     drain timeout. No collector health check is placed on startup or request
+     hot paths.
+2. **Stream Mode & Cancellation Guard**:
+   - Preserve DRA's classic `graph.astream(..., subgraphs=True)` updates
+     contract; mark token/TTFT streaming metrics as observed according to
+     actual provider/model streaming capability (non-streaming models emit 0
+     token events, which is valid).
+   - Reuse the "close stream first, then finalize open child spans before
+     ancestors" pattern from AI Vision's `streaming_lifecycle.py`, implemented as
+     a DRA-owned `StreamCancellationGuard` that:
+     - **isolates all SDK/telemetry exceptions** so cleanup errors never
+       replace or hijack DRA's execution outcome,
+     - **never raises `StreamClosedEarlyError`** into DRA business control flow
+       (logs a bounded telemetry warning and closes remaining spans instead),
+     - propagates the original `asyncio.CancelledError` / `TimeoutError`
+       untouched to DRA's fenced finalization, and
+     - writes **only** the fixed exception class name (never raw exception
+       message text) into span status.
 
-### 4.2 Plane 2: Fieldwork And Public Research Isolation Boundary
+### 4.2 Verifiable 5-Surface Outbound Privacy Contract (Default `privacy` Mode)
 
-- **`fieldwork/diagnosis_runtime.py` stays strictly isolated in Phase 1**:
-  - Retain `if not isinstance(model, BaseChatModel) or model.callbacks or model.verbose: raise DiagnosisFailure("diagnosis_configuration_invalid")`.
-  - Retain `asyncio.create_task(..., context=Context())`,
-    `with tracing_context(enabled=False, parent=False):`, and
-    `config={"callbacks": []}`.
-- **Optional Phase 3 Privacy-Only Structural Telemetry for Fieldwork**:
-  - After `diagnosis_runtime.py` returns its existing `runtime: context.counters()`
-    summary, an opt-in emitter may record a single **metadata-only** OTLP span
-    containing only: opaque project/grant digest, `active_set_fingerprint`,
-    model/tool call counts, duration, and terminal status/error code—zero
-    document text, zero prompt content, zero file paths.
-  - When `fieldwork/mke.py` invokes `mke` CLI via `subprocess.Popen`, optional
-    W3C `TRACEPARENT` propagation (aligned with AI Vision capability `E2`) can
-    correlate MKE subprocess timings without exposing document content.
-- **`agent/research_deployment.py` (`validate_public_research_environment`)**:
-  - Extend `_UNSUPPORTED_SETTINGS` to reject non-disabled `LANGFUSE_BASE_URL`,
-    `LANGFUSE_HOST`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, and
-    `DRA_TRACING_BACKEND=aivision` by default so isolated public-research
-    deployments cannot accidentally emit traces to an unapproved host.
+Empirical testing on PR #199 showed that Langfuse `mask` alone leaves raw
+exception text in span attributes, and `mask_otel_spans` attribute filtering
+still leaves raw exception strings in `span.status.message` (and OTel
+`record_exception` populates `span.events`).
 
-## 5. Dependency Compatibility And Packaging Analysis
+Therefore, in default `DRA_AIVISION_COLLECTION_MODE=privacy`, DRA enforces a
+**closed outbound OTLP contract** via a DRA-owned `PrivacySanitizingSpanProcessor`
+wrapping the isolated `TracerProvider`'s exporter before protobuf serialization,
+covering **all five OTLP surfaces**:
 
-Verified directly against PyPI (`langfuse` 5.3.0, latest in `>=5.0.2,<6`) and
-DRA's Python 3.11 release lock (`constraints.txt`):
+| OTLP Surface | Allowed in `privacy` Mode | Explicitly Stripped / Forbidden |
+| --- | --- | --- |
+| **Span `attributes`** | Closed allowlist: `gen_ai.system`, `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.usage.*`, `langfuse.observation.type`, `langfuse.session.id`, `langfuse.trace.metadata.{run_id,segment_id,profile_id}`, registered tool/node/subgraph names, bounded duration/status metadata | All `input`, `output`, `prompt`, `completion`, `tool.arguments`, `tool.result`, `exception.message`, `exception.stacktrace`, raw URLs/queries/paths, unknown arbitrary attributes |
+| **Span `status`** | `StatusCode.UNSET` / `OK` / `ERROR` with `status.message` restricted to closed stable code or ASCII exception class name (`<= 128` chars, e.g. `CancelledError`, `TimeoutError`) | Raw exception text, formatted `f"{type}: {exc}"` strings, stack traces |
+| **Span `events`** | Dropped by default (or if exception event is retained, rewritten strictly to `{exception.type: class_name}` only) | `exception.message`, `exception.stacktrace`, arbitrary payload events |
+| **Span `resource`** | Closed allowlist: `service.name=decision-research-agent`, `service.version`, `agentic.collection.mode=privacy` | Host filesystem paths, OS usernames, environment variables, credentials |
+| **Media / Attachments** | `LANGFUSE_MEDIA_UPLOAD_ENABLED=false` enforced; zero binary/base64 payloads | Inline images, PDFs, or external media uploads |
 
-| Dependency | `langfuse>=5.0.2,<6` Requirement | DRA `constraints.txt` Current Pin | Compatibility Status |
+**Explicit `full` Mode Boundary**: `DRA_AIVISION_COLLECTION_MODE=full` is
+strictly opt-in for **synthetic or explicitly non-sensitive local workloads**
+in an isolated local AI Vision space (still with `LANGFUSE_MEDIA_UPLOAD_ENABLED=false`).
+Any future use of payload-bearing AgentLens LLM diagnosers (such as
+`answer_grounding`) must declare its destination model endpoint and operator
+authorization separately.
+
+### 4.3 Public Research & Fieldwork Isolation Blocking Matrix
+
+Current `agent/research_deployment.py` (`_UNSUPPORTED_SETTINGS`) blocks only
+listed active LangChain/LangSmith tracing switches (`LANGCHAIN_TRACING`,
+`LANGCHAIN_TRACING_V2`, `LANGSMITH_TRACING`, `LANGSMITH_TRACING_V2`,
+`LANGSMITH_OTEL_ENABLED`)—it does **not** currently block standalone
+`LANGSMITH_API_KEY` or any AI Vision / Langfuse / OTLP variables.
+
+In Phase 1, `validate_public_research_environment` must extend its fail-closed
+check (executed **before** any provider or tracer initialization) to reject any
+non-empty, non-disabled setting in this explicit blocking matrix—regardless of
+whether the endpoint is HTTPS or loopback (`127.0.0.1` / `[::1]`):
+
+- Selector & mode: `DRA_TRACING_BACKEND` (anything other than unset/`none`),
+  `DRA_AIVISION_COLLECTION_MODE`
+- Langfuse / AI Vision SDK variables & aliases: `LANGFUSE_BASE_URL`,
+  `LANGFUSE_HOST`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`,
+  `LANGFUSE_TRACING_ENABLED`, `AIVISION_*`
+- Direct OTel exporter overrides: `OTEL_EXPORTER_OTLP_ENDPOINT`,
+  `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`
+
+Both dedicated Public Research and `fieldwork/diagnosis_runtime.py` must be
+verified by automated tests counting outbound requests to a loopback OTLP
+receiver and asserting **0 requests exported**.
+
+## 5. Dependency Compatibility And Packaging Strategy
+
+Verified locally by Coco in CPython `3.11.15` using DRA's formal
+`pip install --no-deps -r constraints.txt` plus `langfuse==5.3.0`:
+
+- All **97 release pins** in `constraints.txt` remained intact; `langfuse==5.3.0`
+  added 13 transitive packages (including `opentelemetry-sdk==1.46.1`).
+- `scripts/check_dependency_compatibility.py` produced the exact same
+  pre-approved `ragflow-sdk 0.13.0 / pytest 9.0.3` diagnostic before and after.
+- Core DRA remains runnable **without** `langfuse` installed.
+
+Packaging rules:
+1. Maintain a separate, reproducible optional lock (e.g.
+   `requirements-observability.txt` / pinned lock bound to verified
+   `langfuse==5.3.0` and its 13 transitive pins) rather than claiming unbounded
+   `5.x` compatibility without per-version verification.
+2. Add an SDK compatibility smoke test covering `build_generic_harness`
+   updates+subgraphs execution, cancellation cleanup, and outbound OTLP
+   sanitization whenever the optional lock is upgraded.
+
+## 6. Usage, Cost Accounting, And AgentLens Diagnostics
+
+- **Honest `null`-vs-`0` Usage & Cost Contract**:
+  - Empirical testing showed Langfuse SDK writes `cost_details.total=0` on
+    cancelled error generations even when usage is absent.
+  - Therefore, Phase 2 cost/usage acceptance MUST query **AI Vision's native
+    Query API** (`NATIVE_QUERY.md`), verifying `usage.total = null` on missing
+    or cancelled calls, `coverage.knownTokens`, `coverage.knownUsageCalls` vs.
+    `coverage.billableCalls`, and provenance-backed model rates—explicitly
+    distinguishing verified zero from error-callback placeholders.
+  - Retroactive model pricing re-estimation covers only generations with
+    recorded usage; **search costs (e.g. Tavily) remain `not_observed`** until
+    independent unit, rate, and reconcilable call evidence exists.
+  - Provider caveat (`KNOWN_ISSUES.md` `PV-001`): when using SiliconFlow
+    streaming models under LangChain, verify raw SSE usage before treating
+    accumulated totals as billing truth.
+- **AgentLens Diagnostics Scope**:
+  - Start with built-in deterministic rules that work directly on `privacy`-mode
+    structural traces (`common/tool_success`, `common/stuck_loop`,
+    `common/total_latency`) plus side-by-side two-run trace comparison.
+  - Payload-bearing specialist/LLM diagnosers (`structured_output_contract`,
+    `answer_grounding`) are restricted to explicit `full` mode on synthetic or
+    separately authorized local workloads.
+  - AgentLens never replaces DRA's deterministic CI Eval Harness.
+
+## 7. Phased Rollout And Acceptance Plan
+
+| Phase | Scope | Concrete Inputs & Readback | Exit Criteria |
 | --- | --- | --- | --- |
-| Python | `>=3.11,<4.0` | Python 3.11 release lock | Compatible |
-| `httpx` | `>=0.15.4,<1.0` | `httpx==0.28.1` | Compatible |
-| `pydantic` | `>=2,<3` | `pydantic==2.13.4` | Compatible |
-| `packaging` | `>=23.2,<27.0` | `packaging==26.2` | Compatible |
-| `opentelemetry-*` | `api/sdk/exporter-otlp-proto-http >=1.45.0,<2` | None currently pinned | No direct conflict; adds OTel transitive set |
-| `langchain-core` / `langgraph` / `deepagents` | AI Vision validated on `1.6.6` / `1.2.12` / `0.7.21` | `1.4.8` / `1.2.6` / `0.6.11` | **Requires local venv verification by Codex** (especially `CallbackHandler` + `CancellationCallbackHandler` with `subgraphs=True` and `stream_mode` defaults) |
+| **Phase 0 (Platform & Synthetic Baseline)** | Local AI Vision `v0.6.1` All-in-One + synthetic two-run control (1 baseline, 1 with injected latency or tool error) | Ingest via `langfuse==5.3.0` OTLP -> native storage -> read back by `trace_id` via native Query / `aiv query` -> side-by-side UI comparison | 1. Trace stored and read back cleanly by `trace_id`.<br>2. Side-by-side diff isolates the injected latency/error step.<br>3. Native Query distinguishes `null` usage from `0`. |
+| **Phase 1 (Ordinary Research Opt-In Sanitized Callback Tree)** | `agent/aivision_tracing.py` (isolated `TracerProvider`, `PrivacySanitizingSpanProcessor`, `StreamCancellationGuard`), observer injection in `ResearchExecutionService`, lifespan startup check & bounded drain, `research_deployment.py` blocking matrix, optional lock, `docs/observability.md` update | Provider-free unit/contract tests using loopback OTLP protobuf receiver + synthetic canary strings + 1 bounded live trace check against local AI Vision | 1. Default startup & full existing suite pass **without** `langfuse` installed.<br>2. **5-surface wire-level canary test**: zero canary leakage across serialized OTLP `attributes`, `status.message`, `events`, `resource`, and `name` in `privacy` mode.<br>3. Parallel runs on same `thread_id` produce distinct traces; cancellation exports open child generation as `ERROR` / `complete=false` without `StreamClosedEarlyError` hijacking DRA.<br>4. Collector 503/unreachable/timeout leaves `ResearchRun`, `EvidenceLedger`, and terminal failure cause unchanged; shutdown drains within bounded timeout.<br>5. Real `strict_citation_finalization`, `fieldwork/diagnosis_runtime`, and `research_deployment` prove **0** AI Vision spans / outbound requests. |
+| **Phase 2 (Cost Calibration & Deterministic AgentLens Rules)** | Model pricing config in AI Vision, `aiv query trace metrics` workflow, `privacy`-compatible AgentLens rules (`tool_success`, `stuck_loop`, `total_latency`), optional synthetic `full`-mode evaluation | Bounded live run + native Query readback (`coverage`, pricing provenance) | Non-null LLM token/cost provenance verified via native Query; search cost explicitly remains `not_observed`; two-run regression diff documented. |
 
-### Packaging Decision
+### Out-Of-Scope / Companion Tracks (Decoupled From DRA Release Gate)
 
-- Keep `langfuse` **strictly optional** (for example in a dedicated
-  `requirements-observability.txt` or optional extra), **not** in core
-  `requirements.txt` during Phase 1 rollout, with lazy imports guarded behind
-  `DRA_TRACING_BACKEND=aivision`.
-- If `DRA_TRACING_BACKEND=aivision` is set when `langfuse` is not installed,
-  fail clearly at startup configuration check (or fail-open with explicit
-  startup diagnostic—to be confirmed with Codex during review).
-
-## 6. Diagnostics, Cost Analysis, And AI Native Development Reuse
-
-### 6.1 Cost Analysis & Honest Accounting
-
-- Configure AI Vision's model pricing table for DRA's active models
-  (`deepseek-chat`, `deepseek-v4-flash`, `deepseek-v4-pro`, `qwen-max`, etc.)
-  so historical traces can be retroactively costed without re-running models.
-- Preserve AI Vision's **honest `null`-vs-`0` contract**: if a provider omits
-  usage or a stream is cancelled mid-flight, usage remains `null` (`Unknown`),
-  never fabricated as `0`.
-- **Provider caveat (`KNOWN_ISSUES.md` `PV-001`)**: if running DeepSeek or
-  Qwen via SiliconFlow under LangChain streaming, verify provider raw SSE usage
-  against framework-accumulated chunks before citing trace totals as billing
-  truth.
-
-### 6.2 Reusing AgentLens Diagnosers On DRA Traces
-
-| DRA Quality Risk | Reused AI Vision / AgentLens Capability | Execution Mode | Notes |
-| --- | --- | --- | --- |
-| Uncited or unsupported report claims | Core `answer_grounding` (`provided_context`) | LLM (30/3 request budget) | Requires `full` collection mode on self-hosted instance; verifies claims against actually provided context with verbatim citations |
-| Malformed `generic-evidence-report` JSON | Specialist `structured_output_contract` (`json_object_fields`) | Deterministic Rule (0 LLM cost) | Checks required top-level fields and types |
-| Researcher skipped required search / MKE tool | Specialist `required_tool_execution` (`observed_tool_completion`) | Deterministic Rule (0 LLM cost) | Verifies observed tool completion (e.g., `internet_search`, `mcp__mke__*`) without conflating tool call with business truth |
-| Infinite tool retry / latency spikes | Built-in `common/stuck_loop`, `common/tool_success`, `common/total_latency` | Deterministic Rule (0 LLM cost) | Zero-cost continuous patrol in Team/Personal Space |
-| Regression after prompt or harness change | **Side-by-Side Trace Comparison** + `aiv query trace metrics` | Platform UI / CLI | Compare two runs of the same benchmark question across latency, retries, tokens, and tool calls |
-| Deterministic Python contract verification | Optional OpenShell Sandbox (`python-eval-v1`, `run_python_tests`) | Isolated container (`pytest`) | Deferred to Phase 2/3 after core tracing stabilizes |
-
-### 6.3 AI Native Development Workflow (Coding Agent Observability)
-
-Independent of DRA's runtime code, operators developing DRA with **Codex** and
-**Claude Code** can immediately connect both agents to the same local AI Vision
-All-in-One instance:
-
-- **Setup**: `aiv connect codex --collection-mode privacy` (and trust hooks in
-  Codex `/hooks`) and `aiv connect claudecode --collection-mode privacy` (or
-  `full` on isolated local repos).
-- **Capabilities gained**: Rust-compiled `cdxhooks` / `cchooks` capture sibling
-  turn topology (`A1`), MCP calls including local MKE MCP (`B5`), Skill loading
-  (`B6`), context compaction (`D1`), sync subagents (`D2`), and W3C
-  `TRACEPARENT` chaining (`E2`) without blocking interactive coding.
-- **Automated session audit**: Run AgentLens `coding/test_execution` (detects
-  code edits without verification runs), `coding/rewrite_overlap` (detects
-  thrashing on the same file), and `report_fidelity` (`observed_fact_comparison`,
-  catches claiming tests passed after an observed non-zero exit).
-- **Known plugin limits to respect**: Codex currently attaches token usage only
-  to the final assistant span (`C7` limitation) and lacks thinking blocks
-  (`C6`); Claude Code lacks system prompt capture (`C4`); both lack external
-  meta-trigger attribution (`E3`).
-
-## 7. Phased Implementation And Acceptance Plan
-
-| Phase | Scope | Key Deliverables | Acceptance Criteria |
-| --- | --- | --- | --- |
-| **Phase 0 (Zero-Code Local Validation)** | Self-hosted AI Vision `v0.6.1` All-in-One + Coding Agent plugins | Local container running; Codex & Claude Code connected (`privacy` verified); `aiv query` baseline | Built-in walkthrough trace comparison works; `aiv query trace get` confirms zero prompt/code leakage in `privacy` mode; `coding/test_execution` flags an unverified edit |
-| **Phase 1 (Main Research Opt-In Adapter)** | `agent/aivision_tracing.py`, observer hook in `DeepAgentsHarness.execute()`, FastAPI lifespan flush/shutdown, `research_deployment.py` fail-closed guard, `docs/observability.md` update | Provider-free unit/contract tests + 1 bounded live trace run against local AI Vision | 1. All existing DRA tests pass with `DRA_TRACING_BACKEND=none` and without `langfuse` installed.<br>2. Collector outage/503 never fails a `ResearchRun`.<br>3. Cancelled async stream closes open generations with `ERROR` and `complete=false` without fabricating usage.<br>4. `test_fieldwork_diagnosis_runtime.py` and `test_fieldwork_research_isolation.py` pass unchanged. |
-| **Phase 2 (AgentLens Diagnostics & Cost Calibration)** | Model pricing config, saved AgentLens diagnoser pack for DRA (`stuck_loop`, `tool_success`, `structured_output_contract`, `required_tool_execution`, `answer_grounding`), `aiv query trace metrics` workflow | Repeatable diagnostic checklist & side-by-side trace diff recipe | Live bounded run records non-null token/cost provenance in AI Vision; side-by-side comparison isolates a deliberate tool timeout/retry delta |
-| **Phase 3 (Optional Fieldwork Structural Telemetry & MKE Correlation)** | Privacy-only post-run summary span from `diagnosis_runtime.py` counters + optional `TRACEPARENT` propagation to `fieldwork/mke.py` | Separate mini-spec & privacy leakage tests | Zero document/prompt/path strings in exported OTLP payload; `diagnosis_runtime.py` callback/trace isolation invariant remains 100% intact |
-
-## 8. Open Questions For Local Codex Review
-
-Before approving this candidate design for Phase 1 implementation, local Codex
-should independently review and verify:
-
-1. **Dependency compatibility in the real Python 3.11 venv**: Does installing
-   `langfuse>=5.0.2,<6` alongside DRA's pinned `langchain-core==1.4.8`,
-   `langgraph==1.2.6`, and `deepagents==0.6.11` work cleanly with
-   `graph.astream(..., subgraphs=True)` and `CancellationCallbackHandler`?
-   (AI Vision validated `langchain-core==1.6.6` and `deepagents==0.7.21`.)
-2. **Stream mode compatibility**: AI Vision's `streaming_lifecycle.py` example
-   uses `stream_mode="messages", version="v1"`, whereas DRA's
-   `DeepAgentsHarness.execute()` uses classic `graph.astream(..., subgraphs=True)`
-   (default updates mode). Verify whether `CancellationCallbackHandler` hooks
-   (`on_chat_model_start`, `on_llm_new_token`, `on_llm_end`, `on_llm_error`)
-   receive all expected callbacks under DRA's exact `astream` invocation.
-3. **Configuration UX**: Should `DRA_TRACING_BACKEND=aivision` fail fast at
-   startup if `langfuse` is missing or credentials are incomplete, or degrade
-   fail-open with a startup warning?
-4. **Public Research isolation policy**: Confirm whether `agent/research_deployment.py`
-   should unconditionally block `LANGFUSE_*` / `DRA_TRACING_BACKEND=aivision`
-   (matching `LANGSMITH_*`), or allow an explicit loopback-only (`127.0.0.1`)
-   exception in a later phase.
-5. **Minimal adapter placement**: Confirm whether `agent/aivision_tracing.py`
-   should be injected through `ExecutionObserver` (keeping `DeepAgentsHarness`
-   free of SDK imports) and whether `strict_citation_finalization.py` (which
-   currently passes `callbacks=[]`) should remain outside tracing in Phase 1.
+- **Developer Coding Agent Observability**: Connecting local Codex (`cdxhooks`)
+  and Claude Code (`cchooks`) via `aiv connect <agent> --collection-mode privacy`
+  and running `coding/test_execution`, `coding/rewrite_overlap`, and
+  `report_fidelity` is a zero-code developer workflow improvement evaluated
+  independently of DRA's runtime release gate.
+- **Future Backlog (Requires Separate Mini-Spec & ADR)**: Fieldwork post-run
+  metadata-only summary spans, MKE CLI `TRACEPARENT` propagation, and optional
+  OpenShell `python-eval-v1` sandbox rules.

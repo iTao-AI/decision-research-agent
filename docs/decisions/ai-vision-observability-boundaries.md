@@ -2,9 +2,9 @@
 
 ## Status
 
-Proposed — **Revision 2** (updated after Round-1 architecture review; pending
-re-review, owner approval, and Phase 1 implementation). Current runtime
-behavior remains governed by
+Proposed — **Revision 3 (Converged)** (updated after Round-2 empirical
+architecture review; paired with executable SDD plan, pending owner approval
+from Tao and Aya). Current runtime behavior remains governed by
 [Framework And Runtime Boundaries](framework-runtime-boundaries.md),
 [Fieldwork local authority and evidence](fieldwork-local-authority.md), and
 [Privacy-Safe Observation Contract](../reference/observation-contract.md).
@@ -35,30 +35,39 @@ and deterministic release gates strictly unchanged.
   invalid (preventing accidental cloud fallback), or a conflicting active
   LangSmith switch is enabled.
 - Once startup configuration passes, runtime telemetry is strictly
-  **fail-open**: collector unavailability, 401/403, 429, 503, export timeouts,
-  or SDK cleanup errors must never fail a `ResearchRun`, alter its terminal
-  failure cause, hijack control flow (e.g. via `StreamClosedEarlyError`), or
-  drop frozen Evidence. Export queues and shutdown drains must be bounded.
+  **fail-open**: sanitization failures drop the affected payload and increment a
+  bounded counter without leaking raw data; collector unavailability, 401/403,
+  429, 503, export timeouts, or SDK cleanup errors must never fail a
+  `ResearchRun`, alter its terminal failure cause, hijack control flow (e.g. via
+  `StreamClosedEarlyError`), or drop frozen Evidence. Export queues and
+  shutdown drains must be bounded.
 
-### 3. Net-New Phase 1 Value With A Verifiable 5-Surface Outbound Privacy Contract
+### 3. Single-Exit `SanitizingSpanExporter` And Closed Value-Level Privacy
 
 - Ordinary Research integration reuses the optional, pinned Langfuse Python
-  SDK (`langfuse==5.3.0` in a separate reproducible optional lock) exporting
-  OTLP protobuf/gzip to AI Vision's `/api/public/otel/v1/traces` endpoint,
-  paired with a DRA-owned `StreamCancellationGuard` and an isolated
-  `TracerProvider` (no process-wide auto-instrumentation, no callbacks bound
-  onto shared model instances).
-- `ResearchExecutionService` owns trace selection and run/segment lifecycle;
-  the root span is scoped to the harness execution segment (`run_id` +
-  `segment_id`), with `thread_id` used strictly for session grouping so
-  concurrent runs on the same `thread_id` produce distinct traces.
-- Default `DRA_AIVISION_COLLECTION_MODE=privacy` enforces a **verifiable
-  5-surface outbound OTLP contract** via a DRA-owned `PrivacySanitizingSpanProcessor`
-  before protobuf serialization—covering span `attributes`, `status.message`,
-  `events`, `resource`, and `media` (`LANGFUSE_MEDIA_UPLOAD_ENABLED=false`)—so
-  Phase 1 delivers subgraph waterfalls, per-LLM-call token/cost accounting,
-  cancellation cut-off visibility, and zero-cost AgentLens structural rules
-  without leaking prompts, tool bodies, host paths, or raw exception strings.
+  SDK (`langfuse==5.3.0` in a separate reproducible optional lock) wired via
+  its public `Langfuse(tracer_provider=..., span_exporter=SanitizingSpanExporter(...))`
+  constructor parameter on an isolated `TracerProvider` (no process-wide
+  auto-instrumentation, no callbacks bound onto shared model instances).
+  Side-by-side `SpanProcessor` hooks are explicitly **rejected** as an
+  isolation mechanism because empirical testing proved the SDK's built-in
+  exporter still emits un-sanitized spans.
+- `ResearchExecutionService` owns trace selection and run/segment lifecycle.
+  Each segment root span attaches an explicit **fresh OTel `Context()`** so
+  outer trace IDs or parent spans are never inherited, and correlates via
+  DRA-owned `run_id + segment_id` (using an opaque session alias or omitting
+  caller-supplied `thread_id` labels).
+- Default `DRA_AIVISION_COLLECTION_MODE=privacy` enforces **value-level
+  closure** in `SanitizingSpanExporter` before delegating a fresh `ReadableSpan`
+  copy to the explicitly configured OTLP HTTP/protobuf exporter:
+  - registry-mapped span/tool/node `name` (unknown -> fixed sentinel),
+  - closed `attributes` allowlist (no inputs, outputs, args, results, paths, or
+    raw exception text),
+  - closed `status.message` (stable code or ASCII exception class name only),
+  - emptied `events`, `links`, and `trace_state`,
+  - preserved verified SDK `instrumentation_scope` name/version with unknown
+    scope/resource fields and `schema_url` stripped,
+  - `LANGFUSE_MEDIA_UPLOAD_ENABLED=false`.
 - `DRA_AIVISION_COLLECTION_MODE=full` is strictly opt-in for synthetic or
   explicitly non-sensitive local workloads in an isolated local AI Vision
   space.
@@ -74,64 +83,61 @@ and deterministic release gates strictly unchanged.
   and is excluded from Phase 1/2 rollout.
 - `agent/research_deployment.py` (`validate_public_research_environment`) must
   reject all AI Vision, Langfuse, and OTLP environment variables (both HTTPS
-  and loopback) **before** provider or tracer initialization, extending its
-  existing active-toggle checks rather than assuming prior `LANGSMITH_*`
-  coverage. Both Fieldwork and Public Research must prove zero outbound OTLP
-  requests.
+  and loopback) **before** provider or tracer initialization. Both Fieldwork
+  and Public Research must prove zero outbound OTLP requests.
 
-### 5. Honest Usage Accounting And Eval Harness Separation
+### 5. Honest Usage Accounting And Diagnostic Scope Separation
 
 - Missing provider usage or cancelled-stream usage remains `null` /
-  `not_observed` in AI Vision's native Query contract; raw SDK error-callback
+  `not_observed` in AI Vision's Native Query contract; raw SDK error-callback
   `cost_details.total=0` placeholders must never be treated as verified zero
   cost.
 - Retroactive model pricing covers recorded LLM usage only; external search
   costs (e.g. Tavily) remain `not_observed` until independent unit, rate, and
   reconcilable call evidence exists.
-- AgentLens diagnosers complement—and do not replace—DRA's deterministic CI
-  release gates (`agent-evaluation-v1/v2`, `research-evidence-delivery-v1`,
-  `evidence-gated-loop-v1`).
-- Developer Coding Agent hooks (Codex/Claude Code), OpenShell sandbox rules,
-  Fieldwork summary spans, and MKE `TRACEPARENT` propagation are decoupled from
-  DRA's shipping gate.
+- Structural rules that depend on unredacted tool arguments or result progress
+  (specifically `common/stuck_loop`, which exempts `privacy_redacted` inputs)
+  are **excluded** from `privacy`-mode claims. Phase 1 focuses on Native Query
+  readback (`trace_id` -> `run_id/segment_id` -> slow/cancelled child span);
+  Phase 2 evaluates cost provenance and applicable structural rules
+  (`tool_success`, `total_latency`).
+- AgentLens never replaces DRA's deterministic CI release gates. Coding Agent
+  hooks, OpenShell sandbox rules, Fieldwork summary spans, and MKE
+  `TRACEPARENT` propagation remain decoupled from DRA's shipping gate.
 
 ## Trade-offs
 
-- **Sanitized Callback Tree vs. Manual Closed-Telemetry Mirror**: Adding a
-  5-surface outbound `SpanProcessor` requires wire-level protobuf canary tests
-  in Phase 1, but immediately delivers genuine incremental value (subgraph
-  waterfalls, per-LLM-call tokens/cost, cancellation cut-offs, two-run diff)
-  and avoids writing throwaway manual mirroring glue.
-- **Pinned Optional Lock (`langfuse==5.3.0`)**: Narrowing the initial lock
-  requires re-running compatibility tests on SDK upgrades, but keeps DRA's 97
-  core release pins reproducible and untouched.
+- **Single-Exit `SanitizingSpanExporter` vs. Parallel `SpanProcessor`**:
+  Wrapping the OTLP exporter via `Langfuse(span_exporter=...)` keeps all SDK
+  batching and LangChain callback structure while guaranteeing one enforceable
+  egress choke point, at the cost of explicitly configuring OTLP endpoint,
+  auth, gzip, batch size, and timeout on the delegated exporter.
+- **Deferring `stuck_loop` & `full`-mode LLM Diagnosers**: Keeps Phase 1
+  claims strictly honest to what `privacy`-mode structural spans can prove.
 
 ## Rejected Alternatives
 
+- **Side-by-side `SpanProcessor` before Langfuse SDK processor**: Rejected
+  after empirical loopback testing showed un-sanitized spans still egressing.
 - **Phase 1 manual observation-API mirror of `observation_contract.md` only**:
-  Rejected because it largely duplicates existing flat telemetry without
-  capturing per-LLM-call token/cost or DeepAgents subgraph waterfalls, and
-  creates throwaway instrumentation code.
-- **External Langfuse server bridged into AI Vision**: Rejected because
-  AgentLens diagnostics cannot run on external Langfuse data sources.
-- **NVIDIA NeMo Relay**: Rejected due to documented upstream 503-retry and
-  streaming-cancellation limits (`KNOWN_ISSUES.md` `NR-001/002/003`).
-- **Global callback or `TracerProvider` injection**: Rejected because it risks
-  cross-run leakage into `strict_citation_finalization`, Fieldwork, and
-  dedicated Public Research.
+  Rejected because it duplicates existing flat telemetry without delivering
+  subgraph waterfalls or per-call LLM visibility.
+- **External Langfuse server bridged into AI Vision / NVIDIA NeMo Relay /
+  global callback injection**: Rejected for AgentLens incompatibility,
+  documented upstream bugs (`NR-001/002/003`), and cross-run leakage risk.
 
 ## Consequences
 
-- Before Phase 1 implementation begins, an executable implementation plan will
-  be added under `docs/superpowers/plans/` after Spec/ADR consensus.
-- Phase 1 acceptance must include a wire-level loopback OTLP protobuf canary
-  test proving zero leakage across `attributes`, `status.message`, `events`,
-  `resource`, and `name`, plus zero-export proofs for finalizer, Fieldwork,
-  and Public Research.
+- Executable SDD implementation plan is tracked at
+  [Implementation Plan: DRA x Ant AI Vision Observability Integration](../superpowers/plans/2026-12-08-ai-vision-observability-integration-plan.md).
+- Phase 1 cannot close on loopback tests alone; it requires at least one real
+  AI Vision `v0.6.1` Native Query readback proving `trace_id` -> slow/cancelled
+  child localization alongside the 0-canary wire test and isolation proofs.
 
 ## References
 
-- [Candidate Design Spec (Rev 2): DRA x Ant AI Vision Observability And Diagnostics Integration](../superpowers/specs/2026-12-08-ai-vision-observability-integration-design.md)
+- [Candidate Design Spec (Rev 3): DRA x Ant AI Vision Observability And Diagnostics Integration](../superpowers/specs/2026-12-08-ai-vision-observability-integration-design.md)
+- [Executable Implementation Plan](../superpowers/plans/2026-12-08-ai-vision-observability-integration-plan.md)
 - [Observability Guide](../observability.md)
 - [Privacy-Safe Observation Contract](../reference/observation-contract.md)
 - [Framework And Runtime Boundaries](framework-runtime-boundaries.md)

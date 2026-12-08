@@ -13,6 +13,19 @@ from api.run_failure_cause_models import RUN_FAILURE_CAUSE_CODES
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
+_README_ARCHIVES = {
+    "README.md": "docs/reference/runtime-and-verification.md",
+    "README_CN.md": "docs/reference/runtime-and-verification-cn.md",
+}
+
+
+def _read_readme_with_archive(name: str) -> str:
+    root_text = (PROJECT_ROOT / name).read_text(encoding="utf-8")
+    archive_rel = _README_ARCHIVES[name]
+    assert archive_rel in root_text
+    return root_text + "\n" + (PROJECT_ROOT / archive_rel).read_text(encoding="utf-8")
+
+
 CURRENT_DOCS = [
     PROJECT_ROOT / "README.md",
     PROJECT_ROOT / "README_CN.md",
@@ -29,6 +42,8 @@ CURRENT_DOCS = [
     PROJECT_ROOT / "docs" / "operations" / "secure-local-runtime.md",
     PROJECT_ROOT / "docs" / "architecture.md",
     PROJECT_ROOT / "docs" / "reference" / "api-contract.md",
+    PROJECT_ROOT / "docs" / "reference" / "runtime-and-verification.md",
+    PROJECT_ROOT / "docs" / "reference" / "runtime-and-verification-cn.md",
     PROJECT_ROOT / "docs" / "reference" / "data-models.md",
     PROJECT_ROOT / "docs" / "reference" / "state-machines.md",
     PROJECT_ROOT / "docs" / "reference" / "tool-registry.md",
@@ -876,7 +891,7 @@ def test_secure_local_runtime_docs_and_evidence_are_discoverable() -> None:
         ),
     }
     for path, links in discovery.items():
-        text = path.read_text(encoding="utf-8")
+        text = _read_readme_with_archive(path.name) if path.parent == PROJECT_ROOT and path.name in _README_ARCHIVES else path.read_text(encoding="utf-8")
         for link in links:
             assert link in text
 
@@ -1033,7 +1048,8 @@ def test_frontend_node_support_is_exact_and_consistent_across_public_docs() -> N
 
 
 def test_readme_first_run_flow_is_canonical_and_copy_pasteable() -> None:
-    readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
+    assert "docs/reference/runtime-and-verification.md" in (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
+    readme = (PROJECT_ROOT / "docs/reference/runtime-and-verification.md").read_text(encoding="utf-8")
 
     expected_flow = [
         "git clone",
@@ -1055,8 +1071,8 @@ def test_readme_first_run_flow_is_canonical_and_copy_pasteable() -> None:
 
 
 def test_public_readmes_surface_engineering_depth_and_golden_path() -> None:
-    readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
-    readme_cn = (PROJECT_ROOT / "README_CN.md").read_text(encoding="utf-8")
+    readme = _read_readme_with_archive("README.md")
+    readme_cn = _read_readme_with_archive("README_CN.md")
     canonical_demo_route = (
         "https://itao-ai.github.io/my-website/#/projects/decision-research-agent"
     )
@@ -1285,8 +1301,8 @@ def test_run_creation_idempotency_contract_is_public_and_bounded():
     identity = (PROJECT_ROOT / "docs/decisions/run-identity-boundaries.md").read_text(encoding="utf-8")
     architecture = (PROJECT_ROOT / "docs/architecture.md").read_text(encoding="utf-8")
     evidence = (PROJECT_ROOT / "docs/evidence/README.md").read_text(encoding="utf-8")
-    readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
-    readme_cn = (PROJECT_ROOT / "README_CN.md").read_text(encoding="utf-8")
+    readme = _read_readme_with_archive("README.md")
+    readme_cn = _read_readme_with_archive("README_CN.md")
     changelog = (PROJECT_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
 
     for phrase in (
@@ -1463,7 +1479,7 @@ def test_run_failure_cause_status_contract_is_public_and_additive() -> None:
         assert phrase in _collapsed(result)
 
     for path in (PROJECT_ROOT / "README.md", PROJECT_ROOT / "README_CN.md"):
-        readme = path.read_text(encoding="utf-8")
+        readme = _read_readme_with_archive(path.name)
         assert "failure_cause" in readme
         assert "docs/reference/api-contract.md" in readme
 
@@ -1973,8 +1989,8 @@ def test_bounded_live_producer_reference_and_reviewed_evidence_are_discoverable(
     )
     assert lifecycle_positions == tuple(sorted(lifecycle_positions))
 
-    readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
-    readme_cn = (PROJECT_ROOT / "README_CN.md").read_text(encoding="utf-8")
+    readme = _read_readme_with_archive("README.md")
+    readme_cn = _read_readme_with_archive("README_CN.md")
     docs_index = (PROJECT_ROOT / "docs/README.md").read_text(encoding="utf-8")
     integration = (PROJECT_ROOT / "docs/AGENT_INTEGRATION.md").read_text(
         encoding="utf-8"
@@ -3033,8 +3049,8 @@ def test_sensitivity_gate_markdown_leads_with_non_runtime_failure_boundary():
 
 
 def test_sensitivity_gate_required_ci_inventory_is_value_equal_in_english_and_chinese():
-    english = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
-    chinese = (PROJECT_ROOT / "README_CN.md").read_text(encoding="utf-8")
+    english = _read_readme_with_archive("README.md")
+    chinese = _read_readme_with_archive("README_CN.md")
     english_commands = _sensitivity_required_ci_commands(
         english, "### Required CI proof inventory"
     )
@@ -3056,8 +3072,8 @@ def test_sensitivity_gate_required_ci_inventory_is_value_equal_in_english_and_ch
 
 
 def test_sensitivity_gate_readmes_are_value_equal_for_commands_boundary_and_non_claims():
-    english = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
-    chinese = (PROJECT_ROOT / "README_CN.md").read_text(encoding="utf-8")
+    english = _read_readme_with_archive("README.md")
+    chinese = _read_readme_with_archive("README_CN.md")
     command = "PYTHON_DOTENV_DISABLED=1 python scripts/agent_evaluation_v2_gate.py check"
     assert command in english and command in chinese
     for text in (english, chinese):

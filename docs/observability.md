@@ -63,3 +63,10 @@ Public source: `docs/reference/observation-contract.md`.
 Raw LangSmith inputs/outputs are not a fallback for missing closed telemetry.
 该边界不实现 hosted tracing，也不声称第三方 SDK 或通用 process logs 具备
 generic DLP、PII 或 secret-scanning 保证。
+
+## 候选方案：自托管可观测与诊断（Ant AI Vision，未实施）
+
+针对需要在本机或受控内网完成完整调用树回溯、模型费用重估、流式取消防漏报及持续规则诊断的场景，仓库已形成一份候选集成设计（当前尚未实施，不改变上述已落地的 LangSmith 与封闭观测边界）：
+
+- 候选架构决策：[AI Vision Observability And Diagnostics Boundaries](decisions/ai-vision-observability-boundaries.md)（Proposed）
+- 候选设计规格：[DRA x Ant AI Vision Observability And Diagnostics Integration](superpowers/specs/2026-12-08-ai-vision-observability-integration-design.md)（Candidate）

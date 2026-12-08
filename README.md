@@ -39,7 +39,7 @@ DRA separates framework runtime from application-owned business state and protec
 
 ## Quick Start (Local Vision Desk)
 
-Requires Python 3.11 and Node.js `22.22.2+` (22.x) or `24.15.0+` (24.x). Cold intake, source readback, and draft editing work without any model key:
+Requires Python 3.11 and Node.js `22.22.2+` (22.x) or `24.15.0+` (24.x). Cold intake, source readback, and draft editing work without any model key; **model-assisted generation (business maps, interview plans, follow-up re-evaluation, and diagnosis proposals) requires configuring a model provider and explicitly granting specific material versions** (see [Fieldwork Local Setup](docs/operations/fieldwork-local.md) for model, MKE PDF readback, and optional Research service configuration):
 
 ```bash
 python3.11 -m venv .venv

@@ -39,7 +39,7 @@ DRA 将框架运行时与业务权威严格解耦，并通过 `.github/workflows
 
 ## 快速启动（Local Vision Desk）
 
-需要 Python 3.11 以及 Node.js `22.22.2+`（22.x）或 `24.15.0+`（24.x）。收件、原文回读与草稿编辑无需配置模型密钥：
+需要 Python 3.11 以及 Node.js `22.22.2+`（22.x）或 `24.15.0+`（24.x）。收件、原文回读与草稿编辑无需配置模型密钥；**如需使用模型生成业务脉络、分角色访谈提纲、补件重判或机会诊断建议，则必须配置模型提供商，并按材料版本显式授权模型可读范围**（模型配置、MKE PDF 回读与可选公开研究服务的配置方式见 [Fieldwork 本地运行指南](docs/operations/fieldwork-local.md)）：
 
 ```bash
 python3.11 -m venv .venv

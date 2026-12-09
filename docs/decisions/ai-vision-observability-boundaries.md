@@ -2,9 +2,11 @@
 
 ## Status
 
-Accepted — **Revision 6** (synced with `main@ea8b340`; reviewed by Coco,
-formally approved by Tao and Aya on 2026-12-09; design-only merge — runtime
-implementation awaits explicit authorization from Tao). Current runtime behavior
+Accepted (Rev 6) · **Revision 7 Incremental Update** (synced with
+`main@ea8b340`; Rev 6 formally approved by Tao and Aya on 2026-12-09; Rev 7
+applies targeted shutdown-state-machine, env-precedence, and DX/CI refinements
+pending Tao & Aya incremental final review; runtime implementation has **not**
+started and awaits explicit authorization from Tao). Current runtime behavior
 remains governed by
 [Framework And Runtime Boundaries](framework-runtime-boundaries.md),
 [Fieldwork local authority and evidence](fieldwork-local-authority.md), and
@@ -34,7 +36,8 @@ isolation, and deterministic release gates strictly unchanged.
 - Leaving `DRA_TRACING_BACKEND` unset preserves existing `LANGSMITH_*` /
   `LANGCHAIN_*` tracing switches and keeps AI Vision disabled.
 - Explicitly selecting `DRA_TRACING_BACKEND=aivision` must **fail fast at
-  startup** with a fixed diagnostic if:
+  startup** with a structured 4-element Agent-Ready diagnostic (`code`,
+  `offending_vars` names only—**0 secret values**, `why`, `fix`) if:
   - `langfuse` is absent, credentials are missing, or `LANGFUSE_BASE_URL` is
     omitted/invalid (preventing accidental cloud fallback);
   - any active LangSmith/LangChain tracing alias is enabled
@@ -60,20 +63,25 @@ isolation, and deterministic release gates strictly unchanged.
   429, 503, export timeouts, or SDK cleanup errors must never fail a
   `ResearchRun`, alter its terminal failure cause, hijack control flow (e.g.
   via `StreamClosedEarlyError`), or drop frozen Evidence.
-- **Process-exit monotonic shutdown budget**: Because `asyncio.to_thread` uses
-  the default executor which blocks `asyncio.run` process exit until blocked
-  worker threads finish, telemetry cleanup must **not** rely on the default
-  executor. Inside `api/server.py` `lifespan` cleanup: (1) stop accepting new
-  spans and clear the runtime holder first, (2) settle application tracked
-  tasks and release the SQLite writer lock per DRA's existing contract without
-  telemetry blocking, and (3) enforce a **single monotonic deadline**
+- **Process-exit monotonic shutdown budget (3-state sequence)**: Because
+  `asyncio.to_thread` uses the default executor which blocks `asyncio.run`
+  process exit until blocked worker threads finish, telemetry cleanup must
+  **not** rely on the default executor. To preserve the single-root invariant
+  (`len(roots) == 1`) when in-flight runs are cancelled during graceful
+  shutdown, `api/server.py` `lifespan` cleanup must follow three distinct
+  states: (1) **`STOP_ADMISSION`** — clear the runtime holder so new runs
+  cannot attach tracers while already in-flight tracers may still close spans,
+  (2) **`SETTLE_APP`** — settle/cancel application tracked tasks and release
+  the SQLite writer lock per DRA's existing contract without telemetry
+  blocking, and (3) **`FREEZE_AND_DRAIN`** — freeze `SanitizingSpanExporter`
+  intake and enforce a **single monotonic deadline**
   (`DRA_AIVISION_SHUTDOWN_TIMEOUT_SECONDS`, default `2.0s`) over remaining
   batch drain and public `client.shutdown()` (via isolated daemon cleanup with
   the isolated provider's `atexit` disabled/gated) inside an isolated
-  fail-open `try/except`, dropping remaining queued batches on deadline with
-  no further outbound attempts so actual process exit stays bounded and
-  `shutdown_exception` / `run_execution_shutdown_unavailable` is never
-  triggered.
+  fail-open `try/except`, dropping remaining queued batches on deadline (with
+  structured drop-count logging) and no further outbound attempts so actual
+  process exit stays bounded and `shutdown_exception` /
+  `run_execution_shutdown_unavailable` is never triggered.
 
 ### 3. Single-Exit `SanitizingSpanExporter`, Single-Root Invariant, & Scoped Diagnostic Ladder
 
@@ -94,8 +102,11 @@ isolation, and deterministic release gates strictly unchanged.
   attaches an explicit **fresh OTel `Context()`** and guarantees **exactly one
   root span per trace** (required by AI Vision's `FrameworkProjector` in
   `agentlens/src/agentlens/service/datasource/projection/projectors/framework/projector.py`
-  `L51-L60`), correlated via DRA-owned `run_id + segment_id` (using an opaque
-  session alias or omitting caller-supplied `thread_id` labels).
+  `L51-L60`), correlated via DRA-owned `run_id + segment_id` (emitting a fixed,
+  non-sensitive structured server log line with `run_id`, `segment_id`,
+  `trace_id`, `profile_id`, and `collection_mode=privacy` without changing
+  public `ResearchRun` API schemas, and using an opaque session alias or
+  omitting caller-supplied `thread_id` labels).
 - **Tier 1 (`privacy`, Phase 1 sole mode & permanent ordinary-server default)**
   enforces full HTTP transport/envelope (`trust_env=False`, fixed protocol
   headers + explicit credentials) and value-level closure in
@@ -140,11 +151,15 @@ isolation, and deterministic release gates strictly unchanged.
   and is excluded from Phase 1/2 rollout.
 - `agent/research_deployment.py` (`validate_public_research_environment`,
   invoked at import/startup via `agent/llm.py` **before** provider or tracer
-  initialization) must reject non-disabled switch variables
-  (`DRA_TRACING_BACKEND`, `LANGFUSE_TRACING_ENABLED`) and **any** non-empty
-  value on `DRA_AIVISION_*`, `LANGFUSE_*`, `AIVISION_*`, or
-  `OTEL_EXPORTER_OTLP_*` prefixes (both HTTPS and loopback). Both Fieldwork
-  and Public Research must prove zero outbound OTLP requests.
+  initialization) must evaluate switch allowlist variables
+  (`DRA_TRACING_BACKEND`, `LANGFUSE_TRACING_ENABLED`) **before** the
+  `LANGFUSE_*` any-non-empty prefix rule so defensive
+  `LANGFUSE_TRACING_ENABLED=false` (and `none`/`off`/`disabled`) is permitted
+  while `LANGFUSE_TRACING_ENABLED=true` and **any** non-empty value on
+  `DRA_AIVISION_*`, remaining `LANGFUSE_*`, `AIVISION_*`, or
+  `OTEL_EXPORTER_OTLP_*` prefixes (including `"false"` and loopback URLs) are
+  strictly rejected. Both Fieldwork and Public Research must prove zero
+  outbound OTLP requests.
 
 ### 5. Honest Usage Accounting And Diagnostic Scope Separation
 
@@ -175,9 +190,12 @@ isolation, and deterministic release gates strictly unchanged.
   `BAD` (only explicit `"[REDACTED]"` triggers `privacy_redacted`). Therefore,
   `privacy`-mode AgentLens job configs must explicitly exclude `common/stuck_loop`
   and evaluate it only in Track 2B's targeted-IO local experiment.
-- AgentLens never replaces DRA's deterministic CI release gates. Coding Agent
-  hooks, OpenShell sandbox rules, Fieldwork summary spans, and MKE
-  `TRACEPARENT` propagation remain decoupled from DRA's shipping gate.
+- AgentLens never replaces DRA's deterministic CI release gates. **Run
+  Forensic Brief** (full product spec, official CLI integration, static HTML
+  renderer, and Ambient Watchdog—beyond an optional lightweight Phase 0 JSON
+  delta prototype), Coding Agent hooks, OpenShell sandbox rules, Fieldwork
+  summary spans, and MKE `TRACEPARENT` propagation remain decoupled from
+  PR #199's shipping gate.
 
 ## Trade-offs
 
@@ -209,15 +227,19 @@ isolation, and deterministic release gates strictly unchanged.
 
 - Executable SDD implementation plan is tracked at
   [Implementation Plan: DRA x Ant AI Vision Observability Integration](../superpowers/plans/2026-12-08-ai-vision-observability-integration-plan.md).
-- Phase 1 cannot close on loopback tests alone; it requires at least one real
-  AI Vision `v0.6.1` Native Query readback proving `trace_id` -> `GENERATION`/
-  `TOOL` classification -> slow/cancelled child localization alongside the
-  `trust_env=False` HTTP-envelope 0-canary test, independent subprocess
-  FastAPI process-exit budget test, and isolation proofs.
+- Phase 0 requires both the synthetic 4-trace control (retained as a reusable
+  compatibility probe) and 2–3 real public research tasks validated by human
+  UI and coding-agent `aiv query` readback before starting Phase 1.
+- Phase 1 cannot close on loopback tests alone; it requires an optional
+  provider-free CI job (`Observability Optional Contract Tests`) covering
+  `requirements-observability.txt` over `constraints.txt`, plus at least one
+  real AI Vision `v0.6.1` Native Query readback alongside the `trust_env=False`
+  HTTP-envelope 0-canary test, 3-state subprocess FastAPI exit & in-flight
+  cancellation test, and precedence-verified isolation proofs.
 
 ## References
 
-- [Approved Design Spec (Rev 6): DRA x Ant AI Vision Observability And Diagnostics Integration](../superpowers/specs/2026-12-08-ai-vision-observability-integration-design.md)
+- [Design Spec (Rev 7 — Incremental Revision over Approved Rev 6): DRA x Ant AI Vision Observability And Diagnostics Integration](../superpowers/specs/2026-12-08-ai-vision-observability-integration-design.md)
 - [Executable Implementation Plan](../superpowers/plans/2026-12-08-ai-vision-observability-integration-plan.md)
 - [Observability Guide](../observability.md)
 - [Privacy-Safe Observation Contract](../reference/observation-contract.md)

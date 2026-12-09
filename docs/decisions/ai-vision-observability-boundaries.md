@@ -2,9 +2,11 @@
 
 ## Status
 
-Proposed — **Revision 5** (synced with `main@ea8b340`; converged across Hajimi
-& Coco's Round-1/2/3 experiments and source audits; pending Coco's final
-verification and Tao/Aya approval). Current runtime behavior remains governed by
+Proposed — **Revision 6** (synced with `main@ea8b340`; incorporates Coco's
+Round-4 process-exit shutdown, `trust_env=False` HTTP transport closure, and
+Track 2A `ToolMessage` / `tool_success` boundary refinements; pending Coco's
+targeted check on final HEAD and Tao/Aya approval). Current runtime behavior
+remains governed by
 [Framework And Runtime Boundaries](framework-runtime-boundaries.md),
 [Fieldwork local authority and evidence](fieldwork-local-authority.md), and
 [Privacy-Safe Observation Contract](../reference/observation-contract.md).
@@ -28,7 +30,7 @@ isolation, and deterministic release gates strictly unchanged.
   verification records, failure-cause codes, and delivery readiness remain
   exclusively application-owned in the DRA database.
 
-### 2. Startup Validation, HTTP Envelope Closure, & Bounded Runtime Fail-Open
+### 2. Startup Validation, HTTP Transport Closure, & Process-Exit Shutdown Budget
 
 - Leaving `DRA_TRACING_BACKEND` unset preserves existing `LANGSMITH_*` /
   `LANGCHAIN_*` tracing switches and keeps AI Vision disabled.
@@ -41,32 +43,38 @@ isolation, and deterministic release gates strictly unchanged.
     `LANGCHAIN_TRACING_V2`, `LANGSMITH_OTEL_ENABLED`);
   - conflicting OTel HTTP exporter environment variables are set
     (`OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_EXPORTER_OTLP_TRACES_HEADERS`,
-    `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`),
-    preventing OTel `1.46.1` from silently merging ambient headers into
-    explicitly configured exporters;
+    `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`);
   - any collection mode other than `privacy` is requested on the ordinary
     server.
+- **Fixed HTTP transport**: Because a default `requests.Session` honors
+  `NETRC` (replacing Basic auth) and `HTTP_PROXY`/`HTTPS_PROXY` (redirecting
+  requests), `OTLPSpanExporter` must be constructed with an explicit
+  `requests.Session()` having **`trust_env=False`**, locking destination,
+  explicit Basic credentials, and fixed protocol headers strictly to the
+  configured endpoint.
 - When `aivision` is active, segment execution wraps in
   `langsmith.tracing_context(enabled=False)` to block inherited ambient
-  LangSmith context.
+  LangSmith contexts (such as `tracing_v2_enabled`).
 - Once startup configuration passes, runtime telemetry is strictly
   **fail-open**: sanitization errors drop the affected payload and increment a
   bounded counter without leaking raw data; collector unavailability, 401/403,
   429, 503, export timeouts, or SDK cleanup errors must never fail a
   `ResearchRun`, alter its terminal failure cause, hijack control flow (e.g.
   via `StreamClosedEarlyError`), or drop frozen Evidence.
-- Export queues and shutdown drains must obey a **single verifiable wall-clock
-  budget** (`DRA_AIVISION_SHUTDOWN_TIMEOUT_SECONDS`, default `2.0s`), because
-  empirical testing proved OTel `BatchSpanProcessor.force_flush(timeout_millis=10)`
-  waits for an in-flight batch (~205 ms against a 200 ms exporter). Inside
-  `api/server.py` `lifespan` cleanup: (1) stop accepting new spans and clear
-  the runtime holder first, (2) settle application tracked tasks and release
-  the SQLite writer lock per DRA's existing contract without telemetry
-  blocking, and (3) run bounded `flush()`/`shutdown()` (with SDK `atexit`
-  disabled or gated) inside an isolated fail-open
-  `try/except (Exception, asyncio.TimeoutError)`, dropping remaining queued
-  spans on budget expiry so `shutdown_exception` /
-  `run_execution_shutdown_unavailable` is never triggered.
+- **Process-exit monotonic shutdown budget**: Because `asyncio.to_thread` uses
+  the default executor which blocks `asyncio.run` process exit until blocked
+  worker threads finish, telemetry cleanup must **not** rely on the default
+  executor. Inside `api/server.py` `lifespan` cleanup: (1) stop accepting new
+  spans and clear the runtime holder first, (2) settle application tracked
+  tasks and release the SQLite writer lock per DRA's existing contract without
+  telemetry blocking, and (3) enforce a **single monotonic deadline**
+  (`DRA_AIVISION_SHUTDOWN_TIMEOUT_SECONDS`, default `2.0s`) over remaining
+  batch drain and public `client.shutdown()` (via isolated daemon cleanup with
+  the isolated provider's `atexit` disabled/gated) inside an isolated
+  fail-open `try/except`, dropping remaining queued batches on deadline with
+  no further outbound attempts so actual process exit stays bounded and
+  `shutdown_exception` / `run_execution_shutdown_unavailable` is never
+  triggered.
 
 ### 3. Single-Exit `SanitizingSpanExporter`, Single-Root Invariant, & Scoped Diagnostic Ladder
 
@@ -90,11 +98,12 @@ isolation, and deterministic release gates strictly unchanged.
   `L51-L60`), correlated via DRA-owned `run_id + segment_id` (using an opaque
   session alias or omitting caller-supplied `thread_id` labels).
 - **Tier 1 (`privacy`, Phase 1 sole mode & permanent ordinary-server default)**
-  enforces full HTTP envelope (URL, headers, body) and value-level closure in
-  `SanitizingSpanExporter` before delegating a fresh `ReadableSpan` copy to the
-  explicitly configured OTLP HTTP/protobuf exporter—preserving the exact keys
-  verified in AI Vision's `observations.py` (`L17-L31`, `L165-L257`),
-  `usage.py` (`L20-L64`, `L538-L650`), and `sdk_metadata.py` (`L14-L34`):
+  enforces full HTTP transport/envelope (`trust_env=False`, fixed protocol
+  headers + explicit credentials) and value-level closure in
+  `SanitizingSpanExporter` before delegating a fresh `ReadableSpan` copy to
+  the OTLP HTTP/protobuf exporter—preserving the exact keys verified in AI
+  Vision's `observations.py` (`L17-L31`, `L165-L257`), `usage.py` (`L20-L64`,
+  `L538-L650`), and `sdk_metadata.py` (`L14-L34`):
   `langfuse.observation.type`, `langfuse.observation.model.name`,
   `langfuse.observation.usage_details`, `langfuse.observation.level`,
   `langfuse.observation.completion_start_time`, `gen_ai.operation.name`,
@@ -147,14 +156,21 @@ isolation, and deterministic release gates strictly unchanged.
 - Retroactive model pricing covers recorded LLM usage only; external search
   costs (e.g. Tavily) remain `not_observed` until independent unit, rate, and
   reconcilable call evidence exists.
-- **`common/tool_success` honesty (`privacy` Track 2A)**: Because
-  `tools/tavily_tools.py` (`L63-L69`) returns `"[tool_error ...]"` as a normal
-  string without raising, `SanitizingSpanExporter` must **never** blindly mark
-  non-exception tool spans `StatusCode.OK`. Phase 1 keeps non-exception tool
-  spans `UNSET` (`"unknown"` per `labs_scan.py L21-L65`); Phase 2 Track 2A
-  inspects DRA's closed `[tool_error ` prefix *before* stripping output to emit
-  `StatusCode.ERROR` + `langfuse.observation.level="ERROR"` (0 raw text
-  leaked), reserving `StatusCode.OK` for verified non-error tool outcomes.
+- **Closed-shape tool outcomes under `privacy` (Track 2A)**: Because
+  `tools/tavily_tools.py` (`L63-L69`) returns `"[tool_error ...]"` as a string
+  and Agent `ToolCall` wraps it inside JSON `ToolMessage.content` (even with
+  `ToolMessage.status == "success"`), `SanitizingSpanExporter` must **never**
+  blindly mark non-exception tool spans `StatusCode.OK`. Phase 1 keeps
+  non-exception tool spans `UNSET` (`"unknown"` per `labs_scan.py L21-L65`);
+  Phase 2 Track 2A limits pre-strip extraction strictly to **known DRA tools
+  and known SDK shapes** (top-level string or unpacked JSON
+  `ToolMessage.content`), anchoring `"[tool_error "` at the start so normal
+  search bodies quoting the phrase are never misclassified, and leaving unknown
+  structures `UNSET`. Track 2A delivers **native outcomes and accurate
+  `success / failure / unknown` counts** under `privacy`, treating AgentLens
+  `matching_success_observed` retry-recovery verdicts (`tool_success.py L82-L87`)
+  as **`unknown`** when IO is omitted (enabling recovery judgments only where
+  semantics are guaranteed).
 - **`common/stuck_loop` exclusion from `privacy` jobs**: Empirical testing with
   `FrameworkProjector` proved omitting IO causes `stuck_loop` to false-fire
   `BAD` (only explicit `"[REDACTED]"` triggers `privacy_redacted`). Therefore,
@@ -166,10 +182,11 @@ isolation, and deterministic release gates strictly unchanged.
 
 ## Trade-offs
 
-- **Pre-Strip `[tool_error ...]` Classification in `SanitizingSpanExporter`
-  (Track 2A)**: Adds a small closed-prefix check inside the sanitizer before
-  stripping output, unlocking trustworthy `common/tool_success` in `privacy`
-  mode without leaking a single byte of tool payload.
+- **Closed-Shape Pre-Strip `[tool_error ` Extraction in Track 2A**: Limits
+  extraction strictly to known DRA tools and recognized SDK shapes (top-level
+  string / JSON `ToolMessage.content`) and keeps retry-recovery verdicts
+  `unknown` under `privacy`, delivering trustworthy native outcomes and counts
+  with zero payload leakage and zero false-positive risk on unknown schemas.
 - **Per-Run `public_only=True` Local Experiment (Track 2B) vs. Always-On
   Server `full-local`**: Defers always-on IO collection until real AgentLens
   experiments prove concrete triage value, eliminating the risk of exposing
@@ -196,12 +213,12 @@ isolation, and deterministic release gates strictly unchanged.
 - Phase 1 cannot close on loopback tests alone; it requires at least one real
   AI Vision `v0.6.1` Native Query readback proving `trace_id` -> `GENERATION`/
   `TOOL` classification -> slow/cancelled child localization alongside the
-  full HTTP-envelope 0-canary test, single-budget slow-collector shutdown test,
-  and isolation proofs.
+  `trust_env=False` HTTP-envelope 0-canary test, independent subprocess
+  FastAPI process-exit budget test, and isolation proofs.
 
 ## References
 
-- [Candidate Design Spec (Rev 5): DRA x Ant AI Vision Observability And Diagnostics Integration](../superpowers/specs/2026-12-08-ai-vision-observability-integration-design.md)
+- [Candidate Design Spec (Rev 6): DRA x Ant AI Vision Observability And Diagnostics Integration](../superpowers/specs/2026-12-08-ai-vision-observability-integration-design.md)
 - [Executable Implementation Plan](../superpowers/plans/2026-12-08-ai-vision-observability-integration-plan.md)
 - [Observability Guide](../observability.md)
 - [Privacy-Safe Observation Contract](../reference/observation-contract.md)

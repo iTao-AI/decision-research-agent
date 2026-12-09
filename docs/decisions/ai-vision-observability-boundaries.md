@@ -2,11 +2,13 @@
 
 ## Status
 
-Accepted (Rev 6) · **Revision 7 Incremental Update** (synced with
-`main@ea8b340`; Rev 6 formally approved by Tao and Aya on 2026-12-09; Rev 7
-applies targeted shutdown-state-machine, env-precedence, and DX/CI refinements
-pending Tao & Aya incremental final review; runtime implementation has **not**
-started and awaits explicit authorization from Tao). Current runtime behavior
+Accepted (Rev 6) · **Revision 8 Incremental Update** (synced with
+`main@ea8b340`; Rev 6 formally approved by Tao and Aya on 2026-12-09; Rev 8
+refines enqueue-vs-export shutdown draining, unchanged business shutdown
+semantics, standalone pre-start config preflight separation from running-server
+`doctor`, optional-SDK test-collection safety, and shared session authorization
+boundaries pending Coco & Aya targeted review; runtime implementation has
+**not** started and awaits explicit authorization from Tao). Current runtime behavior
 remains governed by
 [Framework And Runtime Boundaries](framework-runtime-boundaries.md),
 [Fieldwork local authority and evidence](fieldwork-local-authority.md), and
@@ -63,25 +65,36 @@ isolation, and deterministic release gates strictly unchanged.
   429, 503, export timeouts, or SDK cleanup errors must never fail a
   `ResearchRun`, alter its terminal failure cause, hijack control flow (e.g.
   via `StreamClosedEarlyError`), or drop frozen Evidence.
+- **Standalone pre-start config preflight vs. running-server `doctor`**:
+  Pre-start observability validation must be runnable **independently before
+  `api/server.py` starts**, inspecting only the target deployment environment's
+  config, optional SDK availability, and env conflicts (**0 secret values**;
+  exact CLI flag form left to implementation). Existing
+  `tools/decision_research_agent_tool.py doctor` and `/health` remain strictly
+  for **running-service checks** and must never present client-side environment
+  state as running-server truth.
 - **Process-exit monotonic shutdown budget (3-state sequence)**: Because
   `asyncio.to_thread` uses the default executor which blocks `asyncio.run`
   process exit until blocked worker threads finish, telemetry cleanup must
-  **not** rely on the default executor. To preserve the single-root invariant
-  (`len(roots) == 1`) when in-flight runs are cancelled during graceful
-  shutdown, `api/server.py` `lifespan` cleanup must follow three distinct
-  states: (1) **`STOP_ADMISSION`** — clear the runtime holder so new runs
-  cannot attach tracers while already in-flight tracers may still close spans,
-  (2) **`SETTLE_APP`** — settle/cancel application tracked tasks and release
-  the SQLite writer lock per DRA's existing contract without telemetry
-  blocking, and (3) **`FREEZE_AND_DRAIN`** — freeze `SanitizingSpanExporter`
-  intake and enforce a **single monotonic deadline**
-  (`DRA_AIVISION_SHUTDOWN_TIMEOUT_SECONDS`, default `2.0s`) over remaining
-  batch drain and public `client.shutdown()` (via isolated daemon cleanup with
-  the isolated provider's `atexit` disabled/gated) inside an isolated
-  fail-open `try/except`, dropping remaining queued batches on deadline (with
-  structured drop-count logging) and no further outbound attempts so actual
-  process exit stays bounded and `shutdown_exception` /
-  `run_execution_shutdown_unavailable` is never triggered.
+  **not** rely on the default executor. `api/server.py` `lifespan` cleanup must
+  distinguish **new span enqueueing** from **sending already-queued batches**
+  and preserve DRA's existing business settlement verbatim
+  (`api/server.py L410-L465`): (1) **`STOP_ADMISSION`** — clear the runtime
+  holder so new runs cannot attach tracers while already in-flight tracers may
+  still close spans; (2) **`SETTLE_APP`** — execute existing worker/task
+  settlement, conditional SQLite `writer.release()`, and exact
+  exception/cancellation propagation unchanged; and (3) **`FREEZE_AND_DRAIN`**
+  — inside an isolated fail-open `try/except` that never masks Step 2 business
+  exceptions, **stop new span enqueueing** while keeping
+  `SanitizingSpanExporter` **open to transmit already-queued batches** within
+  the single monotonic deadline (`DRA_AIVISION_SHUTDOWN_TIMEOUT_SECONDS`,
+  default `2.0s`) via dedicated daemon `client.shutdown()` (isolated provider
+  `atexit` disabled/gated), dropping remaining queued batches and halting
+  outbound attempts only upon deadline expiry (logged as partial trace).
+  Healthy-drain acceptance must verify **actual receiver-side readback with
+  `len(roots) == 1`** rather than relying solely on `force_flush()` returning
+  `True`, and telemetry cleanup must never trigger
+  `run_execution_shutdown_unavailable`.
 
 ### 3. Single-Exit `SanitizingSpanExporter`, Single-Root Invariant, & Scoped Diagnostic Ladder
 
@@ -89,10 +102,12 @@ isolation, and deterministic release gates strictly unchanged.
   SDK (`langfuse==5.3.0` in a separate reproducible optional lock) wired via
   its public `Langfuse(tracer_provider=..., span_exporter=SanitizingSpanExporter(...))`
   constructor parameter on an isolated `TracerProvider` held by a DRA-owned
-  `AIVisionTracingRuntime` (initialized in `api/server.py` `lifespan` and
-  injectable into `ResearchExecutionService` for tests; no process-wide
-  auto-instrumentation, no `set_tracer_provider`, no callbacks bound onto
-  shared model instances). Side-by-side `SpanProcessor` hooks are explicitly
+  `AIVisionTracingRuntime` (initialized via shared `aivision_tracing_session()`
+  strictly bounded to `privacy`-only ordinary Research and explicitly
+  operator-authorized `public_only=True` Phase 0 / Track 2B runs—never
+  weakening Tier 3 isolation—and injectable into `ResearchExecutionService` for
+  tests; no process-wide auto-instrumentation, no `set_tracer_provider`, no
+  callbacks bound onto shared model instances). Side-by-side `SpanProcessor` hooks are explicitly
   **rejected** because empirical testing proved the SDK's built-in exporter
   still emits un-sanitized spans.
 - `ResearchExecutionService` owns trace selection and run/segment lifecycle;
@@ -229,17 +244,21 @@ isolation, and deterministic release gates strictly unchanged.
   [Implementation Plan: DRA x Ant AI Vision Observability Integration](../superpowers/plans/2026-12-08-ai-vision-observability-integration-plan.md).
 - Phase 0 requires both the synthetic 4-trace control (retained as a reusable
   compatibility probe) and 2–3 real public research tasks validated by human
-  UI and coding-agent `aiv query` readback before starting Phase 1.
-- Phase 1 cannot close on loopback tests alone; it requires an optional
-  provider-free CI job (`Observability Optional Contract Tests`) covering
-  `requirements-observability.txt` over `constraints.txt`, plus at least one
-  real AI Vision `v0.6.1` Native Query readback alongside the `trust_env=False`
-  HTTP-envelope 0-canary test, 3-state subprocess FastAPI exit & in-flight
-  cancellation test, and precedence-verified isolation proofs.
+  UI and coding-agent `aiv query` readback with at least one documented
+  triage action/finding before starting Phase 1.
+- Phase 1 cannot close on loopback tests alone; it requires pytest
+  collection-safe optional tests plus a provider-free CI job
+  (`Observability Optional Contract Tests`) covering
+  `requirements-observability.txt` over `constraints.txt`, at least one real
+  AI Vision `v0.6.1` Native Query readback, the `trust_env=False` HTTP-envelope
+  0-canary test, 3-state subprocess FastAPI exit & receiver-verified
+  `len(roots) == 1` drain tests (preserving business settlement/exception
+  semantics), standalone pre-start config preflight tests, and
+  precedence-verified isolation proofs.
 
 ## References
 
-- [Design Spec (Rev 7 — Incremental Revision over Approved Rev 6): DRA x Ant AI Vision Observability And Diagnostics Integration](../superpowers/specs/2026-12-08-ai-vision-observability-integration-design.md)
+- [Design Spec (Rev 8 — Targeted Contract Refinement over Rev 7): DRA x Ant AI Vision Observability And Diagnostics Integration](../superpowers/specs/2026-12-08-ai-vision-observability-integration-design.md)
 - [Executable Implementation Plan](../superpowers/plans/2026-12-08-ai-vision-observability-integration-plan.md)
 - [Observability Guide](../observability.md)
 - [Privacy-Safe Observation Contract](../reference/observation-contract.md)

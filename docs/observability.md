@@ -68,6 +68,6 @@ generic DLP、PII 或 secret-scanning 保证。
 
 针对需要在本机或受控内网完成完整调用树回溯、模型费用重估、流式取消防漏报及渐进式规则诊断的场景，仓库已形成经终审批准的集成设计（当前尚未启动实施，不改变上述已落地的 LangSmith 与封闭观测边界）：
 
-- 架构决策：[AI Vision Observability And Diagnostics Boundaries](decisions/ai-vision-observability-boundaries.md)（Accepted Rev 6 · Rev 7 增量修订待终审）
-- 设计规格：[DRA x Ant AI Vision Observability And Diagnostics Integration](superpowers/specs/2026-12-08-ai-vision-observability-integration-design.md)（Rev 7 增量修订）
-- 实施计划：[Implementation Plan: DRA x Ant AI Vision Observability Integration](superpowers/plans/2026-12-08-ai-vision-observability-integration-plan.md)（Rev 7 SDD Plan）
+- 架构决策：[AI Vision Observability And Diagnostics Boundaries](decisions/ai-vision-observability-boundaries.md)（Accepted Rev 6 · Rev 8 增量修订待复核）
+- 设计规格：[DRA x Ant AI Vision Observability And Diagnostics Integration](superpowers/specs/2026-12-08-ai-vision-observability-integration-design.md)（Rev 8 增量修订）
+- 实施计划：[Implementation Plan: DRA x Ant AI Vision Observability Integration](superpowers/plans/2026-12-08-ai-vision-observability-integration-plan.md)（Rev 8 SDD Plan）

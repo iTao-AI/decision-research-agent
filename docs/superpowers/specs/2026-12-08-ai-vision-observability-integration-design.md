@@ -2,12 +2,14 @@
 
 ## Status
 
-**Revision 7** (incremental revision over **Approved Rev 6**, synced with
-`main@ea8b340`; incorporates two source-verified engineering fixes and selected
-DX/operability refinements following Tao & Aya's Rev 6 approval on 2026-12-09;
-pending Tao & Aya incremental final review; implementation has **not** started
-and awaits explicit authorization from Tao, with Coco leading implementation
-and Hajimi performing independent review). This specification defines an
+**Revision 8** (targeted contract refinement over Rev 7, synced with
+`main@ea8b340`; incorporates Coco's Rev 7 engineering review on enqueue-vs-export
+shutdown draining, unchanged DRA business shutdown semantics, standalone
+pre-start config preflight separation from running-server `doctor`, optional
+SDK test-collection safety, and shared session authorization boundaries;
+pending Coco & Aya targeted review; implementation has **not** started and
+awaits explicit authorization from Tao, with Coco leading implementation and
+Hajimi performing independent review). This specification defines an
 opt-in, self-hosted observability and diagnostics integration with Ant AI
 Vision (`v0.6.1`, Apache 2.0). It does **not** claim that AI Vision
 integration is currently implemented, released, or present in `v0.2.2`. No
@@ -128,13 +130,14 @@ FastAPI lifespan (api/server.py startup / shutdown)
   │    and bind it into agent/aivision_tracing.py's process runtime holder (never global OTel TracerProvider)
   └─ 3-state shutdown order with monotonic process-exit deadline (DRA_AIVISION_SHUTDOWN_TIMEOUT_SECONDS, default 2.0s):
        1) STOP_ADMISSION: clear runtime holder so new runs cannot attach tracers (in-flight tracers may still close spans)
-       2) SETTLE_APP: settle/cancel application tracked tasks & release SQLite writer lock per existing lifespan contract
-          (allows in-flight StreamCancellationGuard to close child + single root span, preserving len(roots) == 1)
-       3) FREEZE_AND_DRAIN: freeze SanitizingSpanExporter intake, then run remaining batch drain + public
-          client.shutdown() under a single monotonic deadline (isolated daemon cleanup—never relying on asyncio's
-          default executor which blocks process exit; provider atexit disabled/gated) inside fail-open try/except;
-          drop remaining queued spans on deadline with no further outbound attempts and log affected drop counts
-          (never triggers run_execution_shutdown_unavailable)
+       2) SETTLE_APP: execute DRA's existing lifespan business settlement strictly unchanged (worker/task settlement,
+          conditional SQLite writer release, and exact exception/cancellation propagation; allows in-flight
+          StreamCancellationGuard to close child + single root span, preserving len(roots) == 1)
+       3) FREEZE_AND_DRAIN (isolated fail-open try/except that never masks Step 2 business exceptions): stop new span
+          enqueueing while keeping SanitizingSpanExporter open to transmit already-queued batches within the single
+          monotonic deadline via dedicated daemon cleanup (provider atexit disabled/gated); only drop remaining
+          queued batches and halt outbound attempts once deadline expires (logging drop counts as partial trace;
+          never triggers run_execution_shutdown_unavailable)
 
 ResearchExecutionService (constructed per run_deep_agent call; accepts optional injected tracing_runtime or reads active runtime holder, no-op if inactive)
   └─ langsmith.tracing_context(enabled=False)  [blocks inherited ambient LangSmith context when aivision is active]
@@ -179,10 +182,16 @@ Key runtime contracts:
    - **Runtime LangSmith isolation**: when `aivision` is active, wrap segment
      execution in `langsmith.tracing_context(enabled=False)` so inherited
      ambient LangSmith contexts (e.g., `tracing_v2_enabled`) emit 0 traces.
-   - **Pre-flight CLI & Correlation DX (Zero Public API Schema Change)**:
-     - Extend `tools/decision_research_agent_tool.py doctor` with a read-only
-       `observability` preflight block reporting active backend, optional SDK
-       availability, and any env conflicts (**0 secret values**).
+   - **Standalone Pre-Start Config Preflight & Correlation DX (Zero Public API Schema Change)**:
+     - Provide a standalone **local pre-start config preflight** runnable
+       **before `api/server.py` starts** (no running server required),
+       inspecting and reporting **only the target deployment environment's**
+       configuration, optional SDK availability (`langfuse`), and env conflicts
+       (**0 secret values**; exact CLI flag/entrypoint form is left to
+       implementation). Existing `tools/decision_research_agent_tool.py doctor`
+       and `/health` continue to own **running-service checks** only and must
+       **never** misrepresent client-side environment state as running-server
+       truth.
      - Emit a fixed, non-sensitive structured server log line when
        `AIVisionSegmentTracer` starts a root span (`run_id`, `segment_id`,
        `trace_id`, `profile_id`, `collection_mode=privacy`) so humans and
@@ -193,13 +202,18 @@ Key runtime contracts:
    - Because `agent/main_agent.py` constructs a fresh `ResearchExecutionService`
      per `run_deep_agent(...)` call, `api/server.py` `lifespan` initializes one
      `AIVisionTracingRuntime` via a shared `aivision_tracing_session()` context
-     manager (reused cleanly by `lifespan`, Phase 0, and Track 2B) bound to a
-     DRA-owned holder in `agent/aivision_tracing.py` (never calling
-     `set_tracer_provider`). `ResearchExecutionService(..., tracing_runtime=...)`
-     accepts an explicit runtime for deterministic tests; if
-     `DRA_TRACING_BACKEND=aivision` is set outside `lifespan` with no active
-     holder, it safely no-ops and emits a one-time structured warning rather
-     than failing silently.
+     manager bound to a DRA-owned holder in `agent/aivision_tracing.py` (never
+     calling `set_tracer_provider`). **Shared-session authorization boundary**:
+     `aivision_tracing_session()` is strictly bounded to `privacy`-only
+     ordinary Research (Phase 1) and explicitly operator-authorized
+     `public_only=True` local diagnostic runs (Phase 0 / Track 2B)—it must
+     never weaken Tier 3 isolation (`fieldwork/diagnosis_runtime.py`,
+     `api/strict_citation_finalization.py`, `agent/research_deployment.py`) or
+     permit an unguarded `full-local` mode on ordinary server paths.
+     `ResearchExecutionService(..., tracing_runtime=...)` accepts an explicit
+     runtime for deterministic tests; if `DRA_TRACING_BACKEND=aivision` is set
+     outside `lifespan` with no active holder, it safely no-ops and emits a
+     one-time structured warning rather than failing silently.
    - To keep pure security/sanitization logic decoupled from SDK/lifespan
      plumbing, Phase 1 splits implementation into two cohesive modules:
      `agent/aivision_sanitizer.py` (stateless `ReadableSpan` projection,
@@ -219,20 +233,27 @@ Key runtime contracts:
      exit waiting on the default executor thread (754 ms vs. 40 ms budget),
      whereas executing public `client.shutdown()` on a **dedicated daemon
      thread** with the isolated provider's `atexit` disabled/gated allowed
-     actual subprocess exit in ~67 ms. To avoid dropping in-flight cancellation
-     and root-closure spans (which would violate `len(roots) == 1`), `lifespan`
-     cleanup must follow this strict 3-state sequence without relying on the
-     default executor: (1) **`STOP_ADMISSION`** — clear the runtime holder so
-     no new runs attach tracers while already in-flight tracers may still emit
-     closing spans, (2) **`SETTLE_APP`** — settle/cancel application tracked
-     tasks and release the SQLite writer lock per DRA's existing `lifespan`
-     contract, and (3) **`FREEZE_AND_DRAIN`** — freeze `SanitizingSpanExporter`
-     intake and enforce a **single monotonic deadline**
-     (`DRA_AIVISION_SHUTDOWN_TIMEOUT_SECONDS`, default `2.0s`) over remaining
-     batch drain and SDK `client.shutdown()` (with isolated provider `atexit`
-     disabled/gated) inside an isolated fail-open `try/except`, dropping
-     remaining queued batches on deadline with no new outbound attempts and
-     never triggering `shutdown_exception` /
+     actual subprocess exit in ~67 ms. `lifespan` cleanup must strictly
+     separate **new span enqueueing** from **sending already-queued batches**,
+     preserve DRA's existing business settlement verbatim
+     (`api/server.py L410-L465`), and follow three states without relying on
+     the default executor: (1) **`STOP_ADMISSION`** — clear the runtime holder
+     so no new runs attach tracers while already in-flight tracers may still
+     emit closing spans; (2) **`SETTLE_APP`** — execute DRA's existing
+     worker/tracked-task settlement, conditional SQLite writer release
+     (`release_writer`), and exact exception/cancellation propagation
+     (`shutdown_exception` / `shutdown_cancellation_requests`) strictly
+     unchanged; and (3) **`FREEZE_AND_DRAIN`** — inside an isolated fail-open
+     `try/except` that never masks Step 2 business exceptions, **stop new span
+     enqueueing** while keeping `SanitizingSpanExporter` **open to transmit
+     already-queued batches** within the single monotonic deadline
+     (`DRA_AIVISION_SHUTDOWN_TIMEOUT_SECONDS`, default `2.0s`) via dedicated
+     daemon `client.shutdown()` (isolated provider `atexit` disabled/gated).
+     Only once the deadline expires (or drain finishes) drop remaining queued
+     batches and halt outbound attempts. Healthy-drain acceptance must prove
+     **actual receiver-side readback with `len(roots) == 1`** (never relying
+     solely on `force_flush()` returning `True`); any span loss is recorded and
+     treated as a **partial trace**, and telemetry cleanup must never trigger
      `run_execution_shutdown_unavailable`.
 3. **Single-Root Invariant for AgentLens `FrameworkProjector`**:
    - Verified in
@@ -312,11 +333,14 @@ Both dedicated Public Research and `fieldwork/diagnosis_runtime.py` must prove
 - **Verified pin**: `langfuse==5.3.0` + 13 transitive packages (including
   `opentelemetry-sdk==1.46.1`) coexists cleanly with all **97 release pins** in
   `constraints.txt` on CPython `3.11.15`.
-- **Packaging & Optional-Dependency CI**: Maintain a separate, reproducible
-  optional lock (`requirements-observability.txt`) bound to `langfuse==5.3.0`;
-  core DRA and default `Backend Tests` stay runnable without `langfuse`
-  installed. Add a lightweight, provider-free CI job
-  (`Observability Optional Contract Tests`) installing
+- **Packaging, Collection Safety, & Optional-Dependency CI**: Maintain a
+  separate, reproducible optional lock (`requirements-observability.txt`) bound
+  to `langfuse==5.3.0`; core DRA and default `Backend Tests` stay runnable
+  without `langfuse` installed, and optional observability test modules
+  (`tests/test_aivision_*.py`) must remain **pytest collection-safe** when
+  `langfuse` is absent (e.g., guarded via lazy import / `pytest.importorskip`
+  so default `pytest` collection never fails). Add a lightweight, provider-free
+  CI job (`Observability Optional Contract Tests`) installing
   `requirements-observability.txt` on top of `constraints.txt` to run
   `scripts/check_dependency_compatibility.py` and `tests/test_aivision_*.py`
   so optional observability contracts never silently rot. Retain the Phase 0
@@ -335,8 +359,8 @@ Both dedicated Public Research and `fieldwork/diagnosis_runtime.py` must prove
 
 | Phase | Scope | Concrete Inputs & Readback | Exit Criteria |
 | --- | --- | --- | --- |
-| **Phase 0 (AI Vision Platform, Parser-Verified Readback, & Real Public-Task Trial)** | Local AI Vision `v0.6.1` All-in-One + synthetic 4-trace control (retained as reusable compatibility probe) + **2–3 real public research tasks** via `build_generic_harness(public_only=True)` + optional lightweight `aiv query` JSON delta prototype | Ingest via `langfuse==5.3.0` OTLP -> native storage -> human UI inspection & coding-agent `aiv query` readback -> side-by-side comparison | 1. Synthetic 4-trace control stored and read back cleanly by `trace_id` with `GENERATION`/`TOOL` types, provider/model names, decoded `run_id/segment_id/collection_mode` metadata, and TTFT/usage intact (`cost_details` + `status_message` stripped; `0` vs `null` distinguished; `len(roots) == 1`).<br>2. **Real public-task trial (human + Agent)**: 2–3 real public tasks read back in AI Vision UI and via `aiv query`; qualitatively confirm Trace List disambiguation (locking `dra.research_segment` vs `dra.research_segment.<profile_id>`), privacy-omission clarity, and concrete triage value before investing in Phase 1 server plumbing.<br>3. Retain synthetic readback script as reusable compatibility probe. |
-| **Phase 1 (Ordinary Research Opt-In `SanitizingSpanExporter` — `privacy` Only)** | `agent/aivision_sanitizer.py` (stateless projection, registry allowlist, drop counter) + `agent/aivision_tracing.py` (`AIVisionTracingConfig` with 4-element Agent-Ready diagnostics, `aivision_tracing_session()`, runtime holder, isolated `TracerProvider` with `atexit` disabled/gated, explicit `requests.Session()` with `session.trust_env = False`, fresh `Context()`, `StreamCancellationGuard`, `AIVisionSegmentTracer` with `run_id/segment_id/trace_id` log correlation), `ResearchExecutionService` + `langsmith.tracing_context(enabled=False)`, `getattr(observer, "stream_scope", None)` hook in `DeepAgentsHarness`, `api/server.py` 3-state lifespan shutdown (`STOP_ADMISSION` -> `SETTLE_APP` -> `FREEZE_AND_DRAIN`), `research_deployment.py` precedence-safe blocking matrix, `tools/decision_research_agent_tool.py doctor` read-only `observability` preflight, optional lock + provider-free optional CI job, `.env.example` & Diataxis `docs/observability.md` Quickstart | Provider-free unit/contract tests (dual-loopback OTLP HTTP+protobuf canary receiver with `NETRC`/`HTTP_PROXY`/`OTEL_*` canaries, real DRA LangSmith `tracing_v2_enabled` control, independent subprocess FastAPI exit test including in-flight cancellation & blocking collector, `doctor` / 4-element diagnostic / precedence tests) + optional-dependency CI job + 1 real local AI Vision Native Query readback | 1. Default startup & full existing suite pass **without** `langfuse` installed; optional-dependency CI job passes with `requirements-observability.txt` over `constraints.txt`.<br>2. **Full HTTP transport/envelope + wire canary test**: traffic hits only configured endpoint with explicit Basic auth and fixed protocol headers (`NETRC`, `HTTP_PROXY`, and `OTEL_EXPORTER_OTLP_*` header canaries produce **0** effect/leak), and decoded protobuf achieves **0 canary hits**; `cost_details` & `status_message` stripped; `collection_mode="privacy"` and `telemetry.sdk.language=python` preserved.<br>3. Startup rejects all 4 LangSmith/LangChain switches + conflicting `OTEL_EXPORTER_OTLP_*` env vars with 4-element Agent-Ready diagnostics (**0 secret values**); `doctor` reports read-only `observability` preflight (**0 secret values**); unset `DRA_TRACING_BACKEND` preserves backward compatibility; real DRA entrypoint under outer `tracing_v2_enabled` sends 0 calls to LangSmith mock.<br>4. Parallel runs on same `thread_id` produce distinct single-root traces; segment start logs non-sensitive `run_id/segment_id/trace_id`; non-lifespan env activation emits one-time warning; cancellation exports open child generation as `ERROR` / `stream_complete=false` without `StreamClosedEarlyError` hijacking DRA.<br>5. Collector 503/unreachable/timeout leaves `ResearchRun`, `EvidenceLedger`, and terminal failure cause unchanged; **independent subprocess test on real FastAPI entrypoint** verifies 3-state shutdown (`STOP_ADMISSION` -> `SETTLE_APP` -> `FREEZE_AND_DRAIN`) closes in-flight cancelled root spans (`len(roots) == 1`), releases SQLite writer, drops remaining queued batches on monotonic deadline with drop-count logging, and exits within budget without `run_execution_shutdown_unavailable`.<br>6. Real `strict_citation_finalization`, `fieldwork/diagnosis_runtime`, and `research_deployment` (verifying `LANGFUSE_TRACING_ENABLED=false` allowed vs `true`/`LANGFUSE_SECRET_KEY=false` rejected) prove **0** AI Vision spans / outbound requests.<br>7. Real AI Vision Native Query readback confirms `run_id/trace_id` -> slow/cancelled child localization. |
+| **Phase 0 (AI Vision Platform, Parser-Verified Readback, & Real Public-Task Trial)** | Local AI Vision `v0.6.1` All-in-One + synthetic 4-trace control (retained as reusable compatibility probe) + **2–3 real public research tasks** via `build_generic_harness(public_only=True)` + optional lightweight `aiv query` JSON delta prototype | Ingest via `langfuse==5.3.0` OTLP -> native storage -> human UI inspection & coding-agent `aiv query` readback -> side-by-side comparison | 1. Synthetic 4-trace control stored and read back cleanly by `trace_id` with `GENERATION`/`TOOL` types, provider/model names, decoded `run_id/segment_id/collection_mode` metadata, and TTFT/usage intact (`cost_details` + `status_message` stripped; `0` vs `null` distinguished; `len(roots) == 1`).<br>2. **Real public-task trial & triage-action validation (human + Agent)**: 2–3 real public tasks read back in AI Vision UI and via `aiv query`; qualitatively confirm Trace List disambiguation (locking `dra.research_segment` vs `dra.research_segment.<profile_id>`), privacy-omission clarity, and record at least one concrete triage action/finding informed by the readback before investing in Phase 1 server plumbing.<br>3. Retain synthetic readback script as reusable compatibility probe. |
+| **Phase 1 (Ordinary Research Opt-In `SanitizingSpanExporter` — `privacy` Only)** | `agent/aivision_sanitizer.py` (stateless projection, registry allowlist, drop counter) + `agent/aivision_tracing.py` (`AIVisionTracingConfig` with 4-element Agent-Ready diagnostics, `aivision_tracing_session()`, runtime holder, isolated `TracerProvider` with `atexit` disabled/gated, explicit `requests.Session()` with `session.trust_env = False`, fresh `Context()`, `StreamCancellationGuard`, `AIVisionSegmentTracer` with `run_id/segment_id/trace_id` log correlation), `ResearchExecutionService` + `langsmith.tracing_context(enabled=False)`, `getattr(observer, "stream_scope", None)` hook in `DeepAgentsHarness`, `api/server.py` 3-state lifespan shutdown (`STOP_ADMISSION` -> `SETTLE_APP` -> `FREEZE_AND_DRAIN`), `research_deployment.py` precedence-safe blocking matrix, standalone pre-start local config preflight (keeping `doctor` and `/health` strictly for running-service checks), optional lock + provider-free optional CI job, `.env.example` & Diataxis `docs/observability.md` Quickstart | Provider-free unit/contract tests (dual-loopback OTLP HTTP+protobuf canary receiver with `NETRC`/`HTTP_PROXY`/`OTEL_*` canaries, real DRA LangSmith `tracing_v2_enabled` control, independent subprocess FastAPI exit test including in-flight cancellation & blocking collector, pre-start preflight / 4-element diagnostic / precedence tests) + optional-dependency CI job + 1 real local AI Vision Native Query readback | 1. Default startup & full existing suite pass **without** `langfuse` installed (including clean pytest collection of optional observability tests); optional-dependency CI job passes with `requirements-observability.txt` over `constraints.txt`.<br>2. **Full HTTP transport/envelope + wire canary test**: traffic hits only configured endpoint with explicit Basic auth and fixed protocol headers (`NETRC`, `HTTP_PROXY`, and `OTEL_EXPORTER_OTLP_*` header canaries produce **0** effect/leak), and decoded protobuf achieves **0 canary hits**; `cost_details` & `status_message` stripped; `collection_mode="privacy"` and `telemetry.sdk.language=python` preserved.<br>3. Startup and standalone pre-start local config preflight (runnable with no server running, inspecting only target deployment env) reject all 4 LangSmith/LangChain switches + conflicting `OTEL_EXPORTER_OTLP_*` env vars with 4-element Agent-Ready diagnostics (**0 secret values**); `doctor` and `/health` stay scoped to running-service checks without misrepresenting client env as server truth; unset `DRA_TRACING_BACKEND` preserves backward compatibility; real DRA entrypoint under outer `tracing_v2_enabled` sends 0 calls to LangSmith mock.<br>4. Parallel runs on same `thread_id` produce distinct single-root traces; segment start logs non-sensitive `run_id/segment_id/trace_id`; non-lifespan env activation emits one-time warning; cancellation exports open child generation as `ERROR` / `stream_complete=false` without `StreamClosedEarlyError` hijacking DRA.<br>5. Collector 503/unreachable/timeout leaves `ResearchRun`, `EvidenceLedger`, and terminal failure cause unchanged; **independent subprocess test on real FastAPI entrypoint** verifies 3-state shutdown (`STOP_ADMISSION` -> `SETTLE_APP` -> `FREEZE_AND_DRAIN` stopping new enqueueing while keeping exporter open for already-queued batches): (a) healthy drain proves **actual receiver-side readback with `len(roots) == 1`** (not merely `force_flush()` returning `True`), (b) DRA's existing business settlement, conditional `writer.release()`, and exception/cancellation propagation remain strictly unchanged, and (c) blocking collector / deadline timeout drops remaining queued batches (logged as partial trace) with no further outbound attempts and bounded process exit without triggering `run_execution_shutdown_unavailable`.<br>6. Real `strict_citation_finalization`, `fieldwork/diagnosis_runtime`, and `research_deployment` (verifying `LANGFUSE_TRACING_ENABLED=false` allowed vs `true`/`LANGFUSE_SECRET_KEY=false` rejected) prove **0** AI Vision spans / outbound requests.<br>7. Real AI Vision Native Query readback confirms `run_id/trace_id` -> slow/cancelled child localization. |
 | **Phase 2 (Track 2A `privacy` Cost/Structural Calibration + Track 2B Per-Run Scoped Local IO Experiment)** | **Track 2A (`privacy`)**: model pricing (`deepseek-flash`, `deepseek-chat`, `deepseek-reasoner`, `deepseek-v4-flash`, `deepseek-v4-pro`, `qwen-max`), `aiv query trace metrics`, `common/total_latency`, closed-shape pre-strip `[tool_error ` extraction (direct string + JSON `ToolMessage.content` for known DRA tools only) delivering native outcomes + known status counts (treating `matching_success_observed` as `unknown` under `privacy`), explicit `privacy` AgentLens job config excluding `common/stuck_loop`.<br>**Track 2B (per-run local diagnostic experiment)**: isolated `build_generic_harness(public_only=True)` runner, fresh workspace, synthetic/confirmed public input, isolated loopback AI Vision instance, Step 2B-1 targeted tool IO (`stuck_loop` contrast) -> optional Step 2B-2 per-rule validation (`structured_output_contract`, intermediate Markdown preview, `answer_grounding` with Judge disclosure & human calibration), plus retention cleanup verification | Bounded live/synthetic runs + Native Query `coverage` readback + 4-shape tool-outcome unit/wire tests + real AgentLens Job span-level readback on Track 2A & Track 2B contrast cases | 1. **Track 2A**: Non-null LLM token/cost provenance verified via Native Query; Tavily search cost remains `not_observed`; all 4 tool-output shapes (direct `[tool_error ...]`, Agent `ToolCall` JSON `ToolMessage`, normal search body quoting `[tool_error ...]`, unknown structure) map accurately with 0 payload on wire; `privacy` delivers native outcomes + known counts (retry-recovery treated as `unknown`) and excludes `stuck_loop`.<br>2. **Track 2B**: Real AgentLens Job traces findings back to exact spans, documents whether targeted tool IO (2B-1) changed concrete triage actions, verifies per-run authorization and post-run data cleanup, and produces an evidence-backed go/no-go record (any long-lived server IO mode requires a separate ADR). |
 
 See the companion executable plan:

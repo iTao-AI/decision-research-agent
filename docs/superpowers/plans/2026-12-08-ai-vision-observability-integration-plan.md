@@ -1,11 +1,10 @@
 # Implementation Plan: DRA x Ant AI Vision Observability Integration
 
-**Candidate SDD Plan (Rev 4), 2026-12-08.** Paired with
-[Spec (Rev 4)](../specs/2026-12-08-ai-vision-observability-integration-design.md)
-and
-[ADR (Rev 4)](../../decisions/ai-vision-observability-boundaries.md).
-Do **not** begin implementation until Coco confirms Rev 4 and Tao/Aya approve
-the design PR.
+**Candidate SDD Plan (Rev 5), 2026-12-09 (synced with `main@ea8b340`).** Paired
+with [Spec (Rev 5)](../specs/2026-12-08-ai-vision-observability-integration-design.md)
+and [ADR (Rev 5)](../../decisions/ai-vision-observability-boundaries.md).
+Do **not** begin implementation until Coco completes final verification on Rev
+5 and Tao/Aya approve the design PR.
 
 ## Phase 0: AI Vision v0.6.1 Platform & Parser-Verified Readback Baseline
 
@@ -50,7 +49,8 @@ self-hosted AI Vision `v0.6.1` instance before writing DRA runtime code.
 **Goal**: Deliver production-safe, opt-in self-hosted observability for ordinary
 Research (`generic`, `generic-strict-citation` harness segment only,
 `generic-evidence-report`, `talent-hiring-signal`) in `privacy`-only mode with
-zero impact on default installs, zero leakage, and proven isolation for
+zero impact on default installs, full HTTP-envelope + protobuf zero leakage,
+single-budget bounded shutdown, and proven isolation for
 `strict_citation_finalization`, Fieldwork, and Public Research.
 
 ### File & Module Plan
@@ -58,12 +58,12 @@ zero impact on default installs, zero leakage, and proven isolation for
 | Target | Change | Ownership / Boundary |
 | --- | --- | --- |
 | `requirements-observability.txt` (new) | Pin `langfuse==5.3.0` and its 13 verified transitive pins (including `opentelemetry-sdk==1.46.1`) | Optional install only; `requirements.txt` and `constraints.txt` remain untouched |
-| `agent/aivision_tracing.py` (new) | Implement `AIVisionTracingConfig` (startup validation; Phase 1 accepts `privacy` only), `AIVisionTracingRuntime` + process runtime holder (owned by FastAPI `lifespan`, injectable for tests, safe no-op when inactive), `SanitizingSpanExporter` (value-level `ReadableSpan` projection preserving AI Vision's `observations.py`/`usage.py`/`sdk_metadata.py` core keys + `telemetry.sdk.language=python`, stripping `langfuse.observation.cost_details` + `langfuse.observation.status_message` + IO/exceptions/paths + explicit OTLP HTTP/gzip/batch/timeout delegation + drop counter), `StreamCancellationGuard` (close stream -> child-before-ancestor finalize -> single root always closed -> isolate SDK errors -> propagate original cancellation), and `AIVisionSegmentTracer` (fresh OTel `Context()`, `run_id + segment_id` metadata, opaque session alias) | Lazy-imported only when `DRA_TRACING_BACKEND=aivision`; never calls global `set_tracer_provider`; never binds callbacks onto shared model objects |
-| `api/research_execution_service.py` | Accept optional `tracing_runtime` (defaulting to active runtime holder when enabled), own `run_id + segment_id` segment lifecycle, and attach per-run `AIVisionSegmentTracer` to `AccumulatorExecutionObserver` when enabled | `ResearchExecutionService` remains sole execution lifecycle owner |
+| `agent/aivision_tracing.py` (new) | Implement `AIVisionTracingConfig` (startup validation: `privacy`-only on ordinary server, explicit `LANGFUSE_BASE_URL`, mutual exclusion against all 4 `LANGSMITH_`/`LANGCHAIN_` `TRACING`/`TRACING_V2` switches + `LANGSMITH_OTEL_ENABLED`, rejection of conflicting `OTEL_EXPORTER_OTLP_*` env headers/endpoints), `AIVisionTracingRuntime` + process runtime holder (owned by FastAPI `lifespan`, injectable for tests, safe no-op when inactive, SDK `atexit` disabled/gated, single wall-clock shutdown budget), `SanitizingSpanExporter` (value-level `ReadableSpan` projection preserving AI Vision's `observations.py`/`usage.py`/`sdk_metadata.py` core keys + `telemetry.sdk.language=python`, stripping `langfuse.observation.cost_details` + `langfuse.observation.status_message` + IO/exceptions/paths + explicit OTLP HTTP/gzip/batch/timeout delegation + drop counter), `StreamCancellationGuard` (close stream -> child-before-ancestor finalize -> single root always closed -> isolate SDK errors -> propagate original cancellation), and `AIVisionSegmentTracer` (fresh OTel `Context()`, `run_id + segment_id` metadata, opaque session alias) | Lazy-imported only when `DRA_TRACING_BACKEND=aivision`; never calls global `set_tracer_provider`; never binds callbacks onto shared model objects |
+| `api/research_execution_service.py` | Accept optional `tracing_runtime` (defaulting to active runtime holder when enabled), wrap active AI Vision runs in `langsmith.tracing_context(enabled=False)`, own `run_id + segment_id` segment lifecycle, and attach per-run `AIVisionSegmentTracer` to `AccumulatorExecutionObserver` when enabled | `ResearchExecutionService` remains sole execution lifecycle owner |
 | `agent/deepagents_harness.py` | Invoke optional stream context manager via `getattr(observer, "stream_scope", None)` (no-op fallback) around `graph.astream(..., subgraphs=True)` | `DeepAgentsHarness` stays free of `langfuse` / `opentelemetry` imports, keeps updates mode, and preserves `ExecutionObserver` protocol compatibility |
-| `api/server.py` (FastAPI `lifespan`) | Run startup config check when `DRA_TRACING_BACKEND` is set; initialize `AIVisionTracingRuntime` once and bind to holder; execute bounded `flush()` / `shutdown()` and clear holder inside an isolated fail-open `try/except` block on graceful exit | Fail fast on bad `aivision` config; runtime export and drain errors never set `shutdown_exception` or trigger `run_execution_shutdown_unavailable` |
-| `agent/research_deployment.py` | Extend `validate_public_research_environment` blocking matrix: switch vars (`DRA_TRACING_BACKEND`, `LANGFUSE_TRACING_ENABLED`) reject non-disabled values; config vars (`DRA_AIVISION_COLLECTION_MODE`, `DRA_AIVISION_FULL_LOCAL_ACK_PUBLIC_ONLY`, `LANGFUSE_*`, `AIVISION_*`, `OTEL_EXPORTER_OTLP_*`) reject any non-empty value before provider/tracer init | Invoked at import/startup via `agent/llm.py`; rejects both HTTPS and loopback endpoints |
-| `docs/observability.md` & `docs/README.md` | Document `DRA_TRACING_BACKEND=none\|langsmith\|aivision`, `DRA_AIVISION_COLLECTION_MODE=privacy`, startup diagnostics, and optional install instructions | Preserve existing LangSmith contract & doc tests |
+| `api/server.py` (FastAPI `lifespan`) | Run startup config check when `DRA_TRACING_BACKEND` is set; initialize `AIVisionTracingRuntime` once and bind to holder; on exit follow strict order: (1) stop accepting spans & clear holder, (2) settle application tracked tasks & release SQLite writer lock per existing contract, (3) run bounded `flush()`/`shutdown()` under `DRA_AIVISION_SHUTDOWN_TIMEOUT_SECONDS` (default `2.0s`) inside an isolated fail-open `try/except (Exception, asyncio.TimeoutError)` | Fail fast on bad `aivision` config; telemetry slow-collector timeouts or drain errors drop remaining queued spans and never set `shutdown_exception` or trigger `run_execution_shutdown_unavailable` |
+| `agent/research_deployment.py` | Extend `validate_public_research_environment` blocking matrix: switch vars (`DRA_TRACING_BACKEND`, `LANGFUSE_TRACING_ENABLED`) reject non-disabled values; prefix/config vars (`DRA_AIVISION_*`, `LANGFUSE_*`, `AIVISION_*`, `OTEL_EXPORTER_OTLP_*`) reject any non-empty value before provider/tracer init | Invoked at import/startup via `agent/llm.py`; rejects both HTTPS and loopback endpoints |
+| `docs/observability.md` & `docs/README.md` | Document `DRA_TRACING_BACKEND=none\|langsmith\|aivision`, `DRA_AIVISION_COLLECTION_MODE=privacy`, `DRA_AIVISION_SHUTDOWN_TIMEOUT_SECONDS`, startup diagnostics, and optional install instructions | Preserve existing LangSmith contract & doc tests |
 
 ### Phase 1 Verification Matrix (TDD + Wire-Level + Real Readback)
 
@@ -73,18 +73,24 @@ zero impact on default installs, zero leakage, and proven isolation for
    - Verify `scripts/check_dependency_compatibility.py` produces no new
      diagnostics when `requirements-observability.txt` is installed in the
      optional venv.
-2. **Startup Validation & Mutual Exclusion Tests**:
+2. **Startup Validation, Alias Mutual Exclusion, & OTel Env Rejection Tests**:
    - Missing `langfuse`, missing `LANGFUSE_PUBLIC_KEY`/`SECRET_KEY`, omitted or
-     invalid `LANGFUSE_BASE_URL`, simultaneous `LANGSMITH_TRACING=true`, or
-     non-`privacy` collection mode in Phase 1 returns a fixed startup
-     diagnostic.
-   - Unset `DRA_TRACING_BACKEND` preserves `LANGSMITH_TRACING` compatibility.
-3. **Wire-Level Canary & Parser-Key Test (Loopback OTLP Protobuf Receiver)**:
+     invalid `LANGFUSE_BASE_URL`, non-`privacy` collection mode, **any** of
+     `LANGSMITH_TRACING` / `LANGSMITH_TRACING_V2` / `LANGCHAIN_TRACING` /
+     `LANGCHAIN_TRACING_V2` / `LANGSMITH_OTEL_ENABLED` enabled, or conflicting
+     `OTEL_EXPORTER_OTLP_HEADERS` / `OTEL_EXPORTER_OTLP_TRACES_HEADERS` /
+     `OTEL_EXPORTER_OTLP_ENDPOINT` / `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`
+     returns a fixed startup diagnostic.
+   - Unset `DRA_TRACING_BACKEND` preserves existing LangSmith/LangChain switch
+     compatibility; active `aivision` suppresses inherited `tracing_context`.
+3. **Full HTTP Envelope + Wire-Level Canary & Parser-Key Test**:
    - Inject distinct canary strings into prompt/query, tool arguments, tool
-     results, exception messages, host paths, and caller `thread_id`.
-   - Decode actual gzip `ExportTraceServiceRequest` payloads and assert **0
-     canary hits** across `name`, `attributes`, `status.message`, `events`,
-     `links`, `trace_state`, `scope`, `resource`, and zero media requests.
+     results, exception messages, host paths, caller `thread_id`, and ambient
+     OTel header env vars.
+   - Verify **target URL, HTTP headers, and decoded gzip
+     `ExportTraceServiceRequest` protobuf** all achieve **0 canary hits**
+     across `name`, `attributes`, `status.message`, `events`, `links`,
+     `trace_state`, `scope`, `resource`, and zero media requests.
    - Assert AI Vision parser-required keys (`langfuse.observation.type`,
      `langfuse.observation.model.name`, `langfuse.observation.usage_details`,
      `langfuse.observation.level`, `langfuse.observation.completion_start_time`,
@@ -93,7 +99,7 @@ zero impact on default installs, zero leakage, and proven isolation for
      single-root structure (`len(roots) == 1`) are intact, while
      `langfuse.observation.cost_details` and
      `langfuse.observation.status_message` are stripped.
-4. **Concurrency, Cancellation, Collector Failure, & Lifespan Drain Tests**:
+4. **Concurrency, Cancellation, Collector Failure, & Single-Budget Lifespan Shutdown Tests**:
    - Parallel runs sharing a `thread_id` produce distinct single-root trace IDs
      with no inherited outer OTel parent span.
    - Mid-stream cancellation marks open child generation `ERROR` +
@@ -101,30 +107,36 @@ zero impact on default installs, zero leakage, and proven isolation for
      segment root span, propagates original `asyncio.CancelledError`, and never
      raises `StreamClosedEarlyError`.
    - Collector HTTP 503, unreachable socket, and export timeout leave
-     `ResearchRun`, `EvidenceLedger`, and terminal failure cause intact;
-     injected `flush()`/`shutdown()` failure inside `api/server.py` `lifespan`
-     exits within bounded timeout without triggering
-     `run_execution_shutdown_unavailable`.
+     `ResearchRun`, `EvidenceLedger`, and terminal failure cause intact.
+   - Real `api/server.py` `lifespan` test against (a) a slow/blocking collector
+     exceeding `DRA_AIVISION_SHUTDOWN_TIMEOUT_SECONDS` and (b) injected
+     `flush()`/`shutdown()` exceptions proves application tracked tasks settle,
+     SQLite writer lock releases cleanly, remaining spans drop cleanly within
+     the single wall-clock budget (including SDK exit hooks), and
+     `run_execution_shutdown_unavailable` is never raised.
    - Existing `ExecutionObserver` test doubles without `stream_scope` continue
      to pass unchanged.
 5. **Zero-Export Isolation Proofs**:
    - `api/strict_citation_finalization.py` real path produces **0** AI Vision
      spans.
    - `fieldwork/diagnosis_runtime.py` and `agent/research_deployment.py`
-     (including loopback `127.0.0.1` AI Vision env vars and `"false"` values on
-     key/URL vars) produce **0** outbound OTLP requests and pass all existing
-     isolation tests.
+     (including loopback `127.0.0.1` AI Vision env vars, `DRA_AIVISION_*`,
+     `OTEL_EXPORTER_OTLP_*`, and `"false"` values on key/URL vars) produce
+     **0** outbound OTLP requests and pass all existing isolation tests.
 6. **Real AI Vision Readback Exit Gate**:
    - Execute 1 bounded live/synthetic run against local AI Vision `v0.6.1`,
      read back by `trace_id` via Native Query, and verify `GENERATION`/`TOOL`
      classification, decoded `run_id/segment_id` correlation, and
      slow/cancelled child span localization.
 
-## Phase 2: Cost Calibration, Four-Lock `full-local` Opt-In, & AgentLens Diagnostics
+## Phase 2: Two-Track Calibration & Scoped Local Diagnostic Experiment
 
-**Goal**: Unlock AI Vision's full diagnostic and cost value on self-hosted
-public-source runs while keeping candidate profiles, private connectors, and
-Fieldwork untouched.
+**Goal**: Maximize diagnostic and cost value on `privacy` mode first (Track
+2A), then evaluate IO-dependent AgentLens rules through an isolated, per-run
+local diagnostic experiment (Track 2B) before deciding whether any long-lived
+server IO mode is warranted.
+
+### Track 2A: Zero-Leak Production Upgrades on `privacy` Mode
 
 1. **Cost Calibration**: Configure DRA model rates (`deepseek-flash`—which
    `agent/model_routing.py` maps official `api.deepseek.com` calls to—plus
@@ -134,33 +146,58 @@ Fieldwork untouched.
    on cancelled calls (with SDK `cost_details.total=0` stripped), and
    `not_observed` for Tavily search costs via Native Query /
    `aiv query trace metrics`.
-2. **Four-Lock Guarded `full-local` Opt-In**: Enforce all four guardrails
-   before allowing IO attributes:
-   - (a) strict literal loopback `LANGFUSE_BASE_URL`
-     (`http://127.0.0.1:<port>` or `http://[::1]:<port>`, no hostname/DNS, no
-     userinfo/query/fragment, no redirects, and no proxy env vars),
-   - (b) zero private connector env vars (reusing
-     `agent/research_deployment.py`'s `_PRIVATE_CONNECTOR_PREFIXES`: `MYSQL_*`,
-     `RAGFLOW_*`, `FIELDWORK_*`, `DRA_FIELDWORK_*`, `MKE_*`, `FEISHU_*`),
-   - (c) `PUBLIC_RESEARCH_PROFILES` allowlist (`generic`,
-     `generic-evidence-report` only—code-level rule forces
-     `talent-hiring-signal` and `generic-strict-citation` to `privacy`
-     projection even when `full-local` is enabled), and
-   - (d) explicit operator opt-in (`DRA_AIVISION_COLLECTION_MODE=full-local` +
-     `DRA_AIVISION_FULL_LOCAL_ACK_PUBLIC_ONLY=true`).
-   Add unit tests proving fail-closed startup rejection if (a)/(b)/(d) fail
-   (including `localhost` hostname, proxy env vars, and `DRA_FIELDWORK_*`) and
-   forced `privacy` downgrade for `talent-hiring-signal` and
-   `generic-strict-citation`.
-3. **AgentLens Diagnostics**:
-   - Under `privacy` mode: enable `common/total_latency` and explicitly decide
-     whether `SanitizingSpanExporter` sets `StatusCode.OK` on non-exception
-     tool completion to enable `common/tool_success`
-     (`apps/core/views/labs_scan.py L21-L65`; `tool_success.py L60-L73`); keep
-     `common/stuck_loop` excluded from `privacy` mode.
-   - Under `full-local` mode (public-source runs only): validate Prompt/Tool IO
-     inspection, Markdown report preview, `common/stuck_loop`,
-     `structured_output_contract`, and `answer_grounding`.
+2. **Honest `common/tool_success` via Pre-Strip `[tool_error ...]` Classification**:
+   - Because `tools/tavily_tools.py` (`L63-L69`) returns
+     `"[tool_error code=... error_type=...] ..."` as a normal string without
+     raising, `SanitizingSpanExporter` must **never** blindly mark non-exception
+     tool spans `StatusCode.OK`.
+   - Before stripping raw tool output, inspect DRA's closed `[tool_error `
+     prefix: map matches to `StatusCode.ERROR` +
+     `langfuse.observation.level="ERROR"` (`status.message="tool_error"`, 0 raw
+     text leaked), reserve `StatusCode.OK` for verified non-error tool
+     completions, and keep unrecognized return shapes `StatusCode.UNSET`
+     (`"unknown"` per `labs_scan.py L21-L65`).
+   - Verify with unit tests (including Tavily `[tool_error ...]` fixtures) and
+     real AgentLens `common/tool_success` (`tool_success.py L60-L73`) readback.
+3. **`privacy` AgentLens Job Profile**:
+   - Enable `common/total_latency` and verified `common/tool_success`.
+   - Explicitly **exclude `common/stuck_loop`** from `privacy`-mode AgentLens
+     job configs so omitted IO never triggers false `BAD` alerts.
+
+### Track 2B: Per-Run Ephemeral Scoped Local Diagnostic Experiment (No Always-On Server Flag)
+
+1. **Isolated Local Diagnostic Harness**:
+   - Build an operator-triggered local diagnostic script/runner (outside the
+     ordinary server's persistent env flags) that constructs
+     `build_generic_harness(public_only=True)` (physically removing MySQL
+     `database_query` and RAGFlow `knowledge_base` from the graph, while
+     dedicated `agent/research_deployment.py` stays at 0 export), uses a fresh
+     workspace and synthetic or operator-confirmed public input, targets an
+     isolated loopback AI Vision instance/project, and enforces explicit
+     post-run data/diagnosis cleanup.
+2. **Step 2B-1 — Targeted Tool IO Contrast (`common/stuck_loop`)**:
+   - Run the same controlled test cases (duplicate search loop vs. varied-arg
+     or progressing searches) in `privacy` mode vs. targeted-tool-IO mode
+     (retaining only selected `internet_search` arguments and bounded result
+     summaries—no full prompts or final prose).
+   - Verify real AgentLens Job execution traces findings back to exact spans
+     and record whether the extra signal changes concrete triage actions. If
+     Step 2B-1 is sufficient, stop at targeted tool IO.
+3. **Step 2B-2 — Per-Rule Candidate/Context IO Validation (Optional Follow-On)**:
+   - Evaluate each remaining rule independently before expanding collection:
+     - `structured_output_contract`: verify whether
+       `attributes.aivision.request.output` + `.encoding="json"`
+       (`specialist_materials.py L241-L278`) maps cleanly to
+       `/workspace/research-findings.json` rather than final prose.
+     - Markdown preview: assess only for intermediate-artifact debugging
+       (delivered reports are already inspectable via DRA artifacts).
+     - `answer_grounding`: evaluate last as a standalone check with explicit
+       Judge endpoint disclosure, secondary-processing boundary, and
+       human-labeled calibration.
+4. **Promotion Gate**:
+   - Document per-run authorization, concurrent batch isolation, storage
+     capacity, and retention cleanup findings. Any future long-lived server IO
+     mode requires a **separate ADR** approved by Tao and Aya.
 
 ## Decoupled Companion & Backlog Tracks
 

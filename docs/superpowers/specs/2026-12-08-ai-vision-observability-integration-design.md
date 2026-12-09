@@ -2,14 +2,12 @@
 
 ## Status
 
-**Revision 8** (targeted contract refinement over Rev 7, synced with
-`main@ea8b340`; incorporates Coco's Rev 7 engineering review on enqueue-vs-export
-shutdown draining, unchanged DRA business shutdown semantics, standalone
-pre-start config preflight separation from running-server `doctor`, optional
-SDK test-collection safety, and shared session authorization boundaries;
-pending Coco & Aya targeted review; implementation has **not** started and
-awaits explicit authorization from Tao, with Coco leading implementation and
-Hajimi performing independent review). This specification defines an
+Approved design — **Revision 8** (synced with `main@ea8b340`;
+engineering-reviewed by Coco and formally approved by Tao and Aya on
+2026-12-09 — see PR #199 final approval record; design-only merge,
+implementation has **not** started and awaits explicit authorization from Tao,
+with Coco leading engineering implementation, Hajimi performing independent
+review, and Aya participating in phase value judgment and final acceptance). This specification defines an
 opt-in, self-hosted observability and diagnostics integration with Ant AI
 Vision (`v0.6.1`, Apache 2.0). It does **not** claim that AI Vision
 integration is currently implemented, released, or present in `v0.2.2`. No

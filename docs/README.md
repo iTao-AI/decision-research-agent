@@ -94,7 +94,7 @@ console, API and first-party Tool Client.
 - [Evidence-Gated Evolution Authority](decisions/evidence-gated-evolution-authority.md)
   — candidate/verifier isolation and human-owned release/rollback authority.
 - [Product Naming](decisions/product-naming.md) — canonical identity.
-- [AI Vision Observability Boundaries (Accepted Rev 6 · Rev 8)](decisions/ai-vision-observability-boundaries.md), [integration spec (Rev 8)](superpowers/specs/2026-12-08-ai-vision-observability-integration-design.md), and [implementation plan (Rev 8)](superpowers/plans/2026-12-08-ai-vision-observability-integration-plan.md) — opt-in self-hosted observability and diagnostics design (Rev 8 incremental revision; not yet implemented).
+- [AI Vision Observability Boundaries (Accepted · Rev 8)](decisions/ai-vision-observability-boundaries.md), [approved integration spec (Rev 8)](superpowers/specs/2026-12-08-ai-vision-observability-integration-design.md), and [approved implementation plan (Rev 8)](superpowers/plans/2026-12-08-ai-vision-observability-integration-plan.md) — approved opt-in self-hosted observability and diagnostics design (not yet implemented).
 - [AI-Assisted Engineering](development/ai-assisted-engineering.md) — governed implementation workflow.
 - [Superpowers Lifecycle](superpowers/README.md), the
   [Console Live Authority Closure design](superpowers/specs/2026-07-16-console-live-authority-closure-design.md),

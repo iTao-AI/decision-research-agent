@@ -1,17 +1,15 @@
 # Implementation Plan: DRA x Ant AI Vision Observability Integration
 
-**SDD Plan (Rev 8 — Targeted Contract Refinement over Rev 7), 2026-12-09
-(synced with `main@ea8b340`).** Paired with
-[Spec (Rev 8)](../specs/2026-12-08-ai-vision-observability-integration-design.md)
+**Approved SDD Plan (Rev 8), 2026-12-09 (synced with `main@ea8b340`).** Paired
+with [Spec (Rev 8)](../specs/2026-12-08-ai-vision-observability-integration-design.md)
 and [ADR (Rev 8)](../../decisions/ai-vision-observability-boundaries.md).
-Rev 6 was formally approved by Tao and Aya on 2026-12-09; Rev 8 incorporates
-Coco's Rev 7 engineering review (enqueue-vs-export draining, unchanged business
-shutdown semantics, standalone pre-start config preflight, collection-safe
-optional tests, shared session authorization boundary, and Phase 0 triage
-action validation) pending Coco & Aya targeted review. Implementation
-has **not** started and awaits explicit authorization from Tao (Coco leads
-engineering implementation; Hajimi performs independent review; Phase 0 real
-AI Vision readback & public-task trial must pass before Phase 1).
+Engineering-reviewed by Coco and formally approved by Tao and Aya on
+2026-12-09 (design-only merge; implementation has **not** started and awaits
+explicit authorization from Tao — Coco leads engineering implementation,
+Hajimi performs independent review, and Aya participates in phase value
+judgment and final acceptance; Phase 0 real AI Vision readback & public-task
+trial must pass before Phase 1, and Phase 2B remains per-run explicitly
+authorized).
 
 ## Phase 0: AI Vision v0.6.1 Platform & Parser-Verified Readback Baseline
 

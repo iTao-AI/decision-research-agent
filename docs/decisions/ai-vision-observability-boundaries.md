@@ -2,13 +2,12 @@
 
 ## Status
 
-Accepted (Rev 6) · **Revision 8 Incremental Update** (synced with
-`main@ea8b340`; Rev 6 formally approved by Tao and Aya on 2026-12-09; Rev 8
-refines enqueue-vs-export shutdown draining, unchanged business shutdown
-semantics, standalone pre-start config preflight separation from running-server
-`doctor`, optional-SDK test-collection safety, and shared session authorization
-boundaries pending Coco & Aya targeted review; runtime implementation has
-**not** started and awaits explicit authorization from Tao). Current runtime behavior
+Accepted — **Revision 8** (synced with `main@ea8b340`;
+engineering-reviewed by Coco and formally approved by Tao and Aya on
+2026-12-09 — design-only merge; runtime implementation has **not** started and
+awaits explicit authorization from Tao, with Coco leading engineering
+implementation, Hajimi performing independent review, and Aya participating in
+phase value judgment and final acceptance). Current runtime behavior
 remains governed by
 [Framework And Runtime Boundaries](framework-runtime-boundaries.md),
 [Fieldwork local authority and evidence](fieldwork-local-authority.md), and
@@ -258,7 +257,7 @@ isolation, and deterministic release gates strictly unchanged.
 
 ## References
 
-- [Design Spec (Rev 8 — Targeted Contract Refinement over Rev 7): DRA x Ant AI Vision Observability And Diagnostics Integration](../superpowers/specs/2026-12-08-ai-vision-observability-integration-design.md)
+- [Approved Design Spec (Rev 8): DRA x Ant AI Vision Observability And Diagnostics Integration](../superpowers/specs/2026-12-08-ai-vision-observability-integration-design.md)
 - [Executable Implementation Plan](../superpowers/plans/2026-12-08-ai-vision-observability-integration-plan.md)
 - [Observability Guide](../observability.md)
 - [Privacy-Safe Observation Contract](../reference/observation-contract.md)

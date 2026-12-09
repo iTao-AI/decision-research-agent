@@ -2,9 +2,9 @@
 
 ## Status
 
-Proposed — **Revision 4** (updated after AI Vision `v0.6.1` parser source
-verification and DRA lifecycle audit; pending Coco re-review and Tao/Aya
-approval). Current runtime behavior remains governed by
+Proposed — **Revision 4** (audited and hardened against AI Vision `v0.6.1`
+(`faf1080e`) source code and DRA runtime/isolation modules; pending Coco
+re-review and Tao/Aya approval). Current runtime behavior remains governed by
 [Framework And Runtime Boundaries](framework-runtime-boundaries.md),
 [Fieldwork local authority and evidence](fieldwork-local-authority.md), and
 [Privacy-Safe Observation Contract](../reference/observation-contract.md).
@@ -54,44 +54,54 @@ unchanged.
 - Ordinary Research integration reuses the optional, pinned Langfuse Python
   SDK (`langfuse==5.3.0` in a separate reproducible optional lock) wired via
   its public `Langfuse(tracer_provider=..., span_exporter=SanitizingSpanExporter(...))`
-  constructor parameter on an isolated `TracerProvider` (no process-wide
-  auto-instrumentation, no callbacks bound onto shared model instances).
-  Side-by-side `SpanProcessor` hooks are explicitly **rejected** because
-  empirical testing proved the SDK's built-in exporter still emits un-sanitized
-  spans.
+  constructor parameter on an isolated `TracerProvider` held by a DRA-owned
+  `AIVisionTracingRuntime` (initialized in `api/server.py` `lifespan` and
+  injectable into `ResearchExecutionService` for tests; no process-wide
+  auto-instrumentation, no `set_tracer_provider`, no callbacks bound onto
+  shared model instances). Side-by-side `SpanProcessor` hooks are explicitly
+  **rejected** because empirical testing proved the SDK's built-in exporter
+  still emits un-sanitized spans.
 - `ResearchExecutionService` owns trace selection and run/segment lifecycle;
   `DeepAgentsHarness.execute()` accesses any optional observer stream hook via
   `getattr(observer, "stream_scope", None)` (no-op fallback) so existing
   `ExecutionObserver` implementations remain untouched. Each segment root span
   attaches an explicit **fresh OTel `Context()`** and guarantees **exactly one
-  root span per trace** (required by AI Vision's `FrameworkProjector`, which
-  fails on missing or ambiguous roots), correlated via DRA-owned
-  `run_id + segment_id` (using an opaque session alias or omitting
+  root span per trace** (required by AI Vision's `FrameworkProjector` in
+  `agentlens/src/agentlens/service/datasource/projection/projectors/framework/projector.py`
+  `L51-L60`, which fails on missing or ambiguous roots), correlated via
+  DRA-owned `run_id + segment_id` (using an opaque session alias or omitting
   caller-supplied `thread_id` labels).
 - **Tier 1 (`privacy`, Phase 1 sole mode & permanent default)** enforces
   value-level closure in `SanitizingSpanExporter` before delegating a fresh
   `ReadableSpan` copy to the explicitly configured OTLP HTTP/protobuf
   exporter—preserving the exact keys verified in AI Vision's
-  `observations.py` / `usage.py` / `tool_outcome.py`:
+  `observations.py` (`L17-L31`, `L165-L257`), `usage.py` (`L20-L64`,
+  `L538-L650`), and `sdk_metadata.py` (`L14-L34`):
   `langfuse.observation.type`, `langfuse.observation.model.name`,
   `langfuse.observation.usage_details`, `langfuse.observation.level`,
   `langfuse.observation.completion_start_time`, `gen_ai.operation.name`,
   `gen_ai.provider.name`, `gen_ai.system`, `gen_ai.request.model`,
-  `gen_ai.response.model`, and `gen_ai.usage.*`. It explicitly **strips**
-  `langfuse.observation.cost_details` (preventing SDK error-callback
-  `cost_details.total=0` placeholders from entering storage), all inputs,
+  `gen_ai.response.model`, `gen_ai.usage.*`, plus resource
+  `telemetry.sdk.language=python` (for Langfuse Python v5 JSON metadata
+  decoding). It explicitly **strips** `langfuse.observation.cost_details`
+  (`usage.py L362-L378`, preventing SDK error-callback `cost_details.total=0`
+  placeholders from entering storage), `langfuse.observation.status_message`
+  (`observations.py L256`, preventing raw exception text leaks), all inputs,
   outputs, tool args/results, paths, raw exception strings, `events`, `links`,
   `trace_state`, unknown `scope`/`resource` fields, `schema_url`, and media
   (`LANGFUSE_MEDIA_UPLOAD_ENABLED=false`).
 - **Tier 2 (`full-local`, Phase 2 opt-in)** permits Langfuse IO attributes
-  only when **all four guardrails** pass: (1) `LANGFUSE_BASE_URL` resolves
-  strictly to loopback (`127.0.0.1` / `[::1]`), (2) zero private connectors
-  (`MYSQL_*`, `RAGFLOW_*`, `FIELDWORK_*`, `MKE_*`, `FEISHU_*`) are configured,
-  (3) execution profile is in the public-source allowlist (`generic` or
-  `generic-evidence-report` only—`talent-hiring-signal` is excluded in code
-  and forced to `privacy` projection even if `full-local` is enabled because
-  it carries candidate data), and (4) the operator explicitly sets both
-  `DRA_AIVISION_COLLECTION_MODE=full-local` and
+  only when **all four guardrails** pass: (1) `LANGFUSE_BASE_URL` is a strict
+  literal loopback URL (`http://127.0.0.1:<port>` or `http://[::1]:<port>`, no
+  DNS/hostname, no userinfo/query/fragment, no redirects, and no proxy env
+  vars), (2) zero private connectors are configured (reusing
+  `agent/research_deployment.py`'s `_PRIVATE_CONNECTOR_PREFIXES`: `MYSQL_*`,
+  `RAGFLOW_*`, `FIELDWORK_*`, `DRA_FIELDWORK_*`, `MKE_*`, `FEISHU_*`), (3)
+  execution profile is in `PUBLIC_RESEARCH_PROFILES` (`generic` or
+  `generic-evidence-report` only—`talent-hiring-signal` and
+  `generic-strict-citation` are excluded in code and forced to `privacy`
+  projection even if `full-local` is enabled), and (4) the operator explicitly
+  sets both `DRA_AIVISION_COLLECTION_MODE=full-local` and
   `DRA_AIVISION_FULL_LOCAL_ACK_PUBLIC_ONLY=true` acknowledging non-sensitive
   public inputs only.
 
@@ -104,10 +114,12 @@ unchanged.
   (`model.callbacks` rejection, fresh `Context()`,
   `tracing_context(enabled=False, parent=False)`, `config={"callbacks": []}`)
   and is excluded from Phase 1/2 rollout.
-- `agent/research_deployment.py` (`validate_public_research_environment`) must
-  reject all AI Vision, Langfuse, and OTLP environment variables (both HTTPS
-  and loopback) **before** provider or tracer initialization. Both Fieldwork
-  and Public Research must prove zero outbound OTLP requests.
+- `agent/research_deployment.py` (`validate_public_research_environment`,
+  invoked at import/startup via `agent/llm.py` **before** provider or tracer
+  initialization) must reject non-disabled switch variables
+  (`DRA_TRACING_BACKEND`, `LANGFUSE_TRACING_ENABLED`) and **any** non-empty
+  AI Vision, Langfuse, or OTLP configuration variable (both HTTPS and loopback).
+  Both Fieldwork and Public Research must prove zero outbound OTLP requests.
 
 ### 5. Honest Usage Accounting And Diagnostic Scope Separation
 
@@ -121,9 +133,12 @@ unchanged.
   costs (e.g. Tavily) remain `not_observed` until independent unit, rate, and
   reconcilable call evidence exists.
 - Structural rules that depend on unredacted tool arguments or result progress
-  (`common/stuck_loop`) are excluded from `privacy`-mode claims and reserved
-  for `full-local` / synthetic evaluation; `common/tool_success` requires
-  explicit `StatusCode.OK`/`ERROR` or output metadata (`tool_outcome.py L140`).
+  (`common/stuck_loop`, verified in `stuck_loop.py L58-L86`) are excluded from
+  `privacy`-mode claims and reserved for `full-local` / synthetic evaluation;
+  `common/tool_success` (`tool_success.py L60-L73`) and native tool-outcome
+  scoring (`apps/core/views/labs_scan.py L21-L65`) require explicit
+  `StatusCode.OK`/`ERROR` or structured output metadata rather than inferring
+  success from `UNSET`.
 - AgentLens never replaces DRA's deterministic CI release gates. Coding Agent
   hooks, OpenShell sandbox rules, Fieldwork summary spans, and MKE
   `TRACEPARENT` propagation remain decoupled from DRA's shipping gate.
@@ -131,16 +146,19 @@ unchanged.
 ## Trade-offs
 
 - **Preserving AI Vision Parser Core Keys in `SanitizingSpanExporter`**:
-  Maintaining an explicit allowlist aligned to `observations.py` / `usage.py`
-  requires re-verification on AI Vision upgrades, but prevents sanitized spans
-  from silently losing `GENERATION`/`TOOL` classification, provider-keyed
-  pricing, TTFT, or token metrics.
+  Maintaining an explicit allowlist aligned to `observations.py` / `usage.py` /
+  `sdk_metadata.py` requires re-verification on AI Vision upgrades, but
+  prevents sanitized spans from silently losing `GENERATION`/`TOOL`
+  classification, Langfuse v5 metadata decoding, provider-keyed pricing, TTFT,
+  or token metrics.
 - **Four-Lock Guarded `full-local` Tier (Phase 2) vs. Synthetic-Only `full`**:
-  Enforcing loopback URL + zero private connectors + profile allowlist
-  (excluding `talent-hiring-signal`) + explicit public-only operator
-  acknowledgement adds startup and run-selection checks in Phase 2, but
-  unlocks AI Vision's core IO debugging and diagnostic value on real
-  public-source runs without weakening candidate or private-data isolation.
+  Enforcing strict literal loopback + no-proxy + shared
+  `_PRIVATE_CONNECTOR_PREFIXES` + `PUBLIC_RESEARCH_PROFILES` allowlist
+  (forcing `talent-hiring-signal` and `generic-strict-citation` to `privacy`) +
+  explicit public-only operator acknowledgement adds startup and run-selection
+  checks in Phase 2, but unlocks AI Vision's core IO debugging and diagnostic
+  value on real public-source runs without weakening candidate or private-data
+  isolation.
 
 ## Rejected Alternatives
 

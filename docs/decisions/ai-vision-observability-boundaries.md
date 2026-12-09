@@ -2,10 +2,9 @@
 
 ## Status
 
-Proposed — **Revision 6** (synced with `main@ea8b340`; incorporates Coco's
-Round-4 process-exit shutdown, `trust_env=False` HTTP transport closure, and
-Track 2A `ToolMessage` / `tool_success` boundary refinements; pending Coco's
-targeted check on final HEAD and Tao/Aya approval). Current runtime behavior
+Accepted — **Revision 6** (synced with `main@ea8b340`; reviewed by Coco,
+formally approved by Tao and Aya on 2026-12-09; design-only merge — runtime
+implementation awaits explicit authorization from Tao). Current runtime behavior
 remains governed by
 [Framework And Runtime Boundaries](framework-runtime-boundaries.md),
 [Fieldwork local authority and evidence](fieldwork-local-authority.md), and
@@ -218,7 +217,7 @@ isolation, and deterministic release gates strictly unchanged.
 
 ## References
 
-- [Candidate Design Spec (Rev 6): DRA x Ant AI Vision Observability And Diagnostics Integration](../superpowers/specs/2026-12-08-ai-vision-observability-integration-design.md)
+- [Approved Design Spec (Rev 6): DRA x Ant AI Vision Observability And Diagnostics Integration](../superpowers/specs/2026-12-08-ai-vision-observability-integration-design.md)
 - [Executable Implementation Plan](../superpowers/plans/2026-12-08-ai-vision-observability-integration-plan.md)
 - [Observability Guide](../observability.md)
 - [Privacy-Safe Observation Contract](../reference/observation-contract.md)

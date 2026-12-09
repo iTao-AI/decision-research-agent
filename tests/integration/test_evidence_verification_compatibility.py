@@ -171,7 +171,9 @@ def test_pr2_public_contract_docs_cover_supersession_and_operator_cli():
         root / "docs/operations/evidence-verification-workflow.md"
     ).read_text(encoding="utf-8")
     release_notes = (root / "docs/releases/v0.1.0.md").read_text(encoding="utf-8")
-    readme = (root / "README.md").read_text(encoding="utf-8")
+    readme_root = (root / "README.md").read_text(encoding="utf-8")
+    assert "docs/reference/runtime-and-verification.md" in readme_root
+    readme = readme_root + "\n" + (root / "docs/reference/runtime-and-verification.md").read_text(encoding="utf-8")
 
     assert "approved | rejected | manual_recovery | superseded" in api_contract
     assert "`superseded`" in data_models

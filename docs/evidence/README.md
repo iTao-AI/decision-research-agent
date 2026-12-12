@@ -32,7 +32,7 @@ Directory presence does not confer verification or current release authority.
 | Artifact | Boundary |
 |---|---|
 | [AI Vision Phase 0](ai-vision-phase0.md) | Local v0.6.1 AIO readback, synthetic controls, two bounded public tasks and the accepted UI workflow. |
-| [AI Vision Research](ai-vision-research.md) | Opt-in privacy transport, shutdown, exclusion checks and synthetic Research readback on v0.6.1. |
+| [AI Vision Research](ai-vision-research.md) | Opt-in privacy, shutdown and isolation, pricing, real AgentLens Jobs and the four-run local duplicate-search contrast on v0.6.1. |
 | [ai-vision-local-rates.json](ai-vision-local-rates.json) | Local weekend price snapshot for the AI Vision diagnostic experiment. Estimates apply only to the documented window. |
 | [durable-hitl-gate-report.json](durable-hitl-gate-report.json) | Machine-readable result for the 13 controlled single-node SQLite durability and safety gates; the capability remains disabled by default. |
 | [source-archive-findings-reproduction-v1.json](source-archive-findings-reproduction-v1.json) | Selected local observation of four declared synthetic native/HTTP/CLI/consumer cases from an exact tracked source archive and fresh locked Python environment. Optional operator reproduction, not a required CI/release baseline, installable-package result or quality verification; see the [guide](../operations/source-archive-findings-reproduction.md). |

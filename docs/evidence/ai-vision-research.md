@@ -193,14 +193,68 @@ both native attribute layers, exact diagnostic findings and cleanup
 failures. Simulated lifecycle transcripts and rule records provide no
 evidence of a platform verdict or successful live cleanup.
 
-Compare the same three searches with omitted IO and with the two allowed
-fields. Inspect the three exact span IDs for any bad verdict. A change
-from bad to good on varied arguments can prevent an unnecessary retry
-investigation only if the duplicate control still points to all three
-searches. Argument changes alone do not establish research progress.
-Without separate, authorized platform receipts and verified deletion,
-the effect on triage remains unmeasured. No change to the ordinary
-privacy Job profile or broader IO collection is authorized.
+### Live rule results and decision
+
+On 2026-12-13 four separately authorized runs of the version 3 runner
+at `2388954` each used a new local AI Vision v0.6.1 AIO with seekdb.
+Each ran one `public_only=True` graph with a scripted model and three
+serial local searches. All searches returned the same fixed summary.
+The duplicate pair used one query three times. The varied pair used
+three different queries. The two targeted runs admitted only the query
+and the fixed summary on the three selected search spans. No prompt,
+complete tool message or final answer was sent.
+
+| Case | Queries | Collection | Job verdict | Ordered findings | Protobuf bytes | Free KiB before | Data KiB after |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: |
+| A | Repeated | `privacy` | `bad` | 3 | 24,131 | 10,218,336 | 388,444 |
+| B | Repeated | `targeted-tool-io` | `bad` | 3 | 24,974 | 10,217,384 | 389,388 |
+| C | Varied | `privacy` | `bad` | 3 | 24,131 | 10,217,520 | 389,288 |
+| D | Varied | `targeted-tool-io` | `good` | 0 | 24,974 | 10,217,816 | 389,076 |
+
+Native Query returned 60 spans per run. The [verifier](../../scripts/aivision_loop_trace.py)
+matched each emitted span to the native row and stored payload before
+submitting the exact trace ID. Four distinct Jobs, tasks and persisted
+records passed the [single-rule checks](../../scripts/aivision_loop_job.py)
+for `common/stuck_loop` v3.0.0. All four reported zero reserved Judge
+slots. Across 12 distinct search spans, A, B and C each returned the
+three exact search IDs in execution order in both `findings` and
+`bad_spans`. D had three verified searches and both lists were empty.
+The local receipts retain the IDs. No raw platform record is published.
+
+**Triage.** C is a false positive for repeated arguments. With both IO
+fields absent the [rule](https://github.com/antgroup/ai-vision/blob/faf1080e3780296879a42aba827121f3ce2c717d/agentlens/src/agentlens/diagnoser/executors/rule/builtin/common/stuck_loop.py#L54-L104)
+cannot distinguish those calls. For B, inspect the reason for retrying
+the same search before increasing a retry limit or timeout. For D, skip
+that duplicate-query investigation. If the research still appears stalled,
+check whether the different searches add useful evidence. All four records
+reported `progress=unknown`. A changed query does not establish business
+progress. This small control does not estimate field error rates or the
+independent contribution of the result summary.
+
+**Decision.** Keep the isolated, separately authorized two-field control
+for reproducing suspected duplicate searches. Keep `common/stuck_loop`
+out of the ordinary privacy profile. Stop at Track 2B-1. The contrast
+answered this question without a Judge, further collection or changes
+to the ordinary server. No Track 2B-2 experiment was run. Any persistent
+IO mode still requires a separate approved ADR.
+
+**Capacity and removal.** Each targeted batch added 843 uncompressed
+protobuf bytes in this fixture. Free space is from `df -Pk /data` before
+the trial. Data size is from `du -sk /data` after the Job and includes the
+entire fresh instance. These sizes cannot establish per-trace disk costs.
+The runner locked the private directory for each run, consumed its own
+approval before launch and closed its loopback worker and child processes
+before removing the owned container, volume (including traces and diagnosis),
+network and temporary workspace. After each run a second check found no
+matching resources and confirmed the port could be bound again before the
+next authorization was used. Concurrent batches were excluded. The checks
+establish resource removal, with no claim of physical media erasure.
+
+### Earlier attempts and recovery
+
+The records below describe the two earlier stops and the checks that
+preceded the four completed runs. Neither stopped attempt produced a
+diagnosis.
 
 ### First duplicate control on Docker Desktop
 

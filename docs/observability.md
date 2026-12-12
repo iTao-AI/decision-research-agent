@@ -154,7 +154,9 @@ env -i PYTHON_DOTENV_DISABLED=1 .venv/bin/python -IB scripts/aivision_loop.py ru
 4. 每次新建内部网络、独立数据卷和容器。核对挂载与端口并要求至少 2 GiB 可用空间。研究对照使用临时账号、个人 Space 和空项目，每次只发送一个不超过 1 MiB 的未压缩 protobuf 批次。结束时先收回连接和子进程，按归属清理容器、含轨迹与诊断记录的卷、网络和临时工作区，再确认端口已释放。确认清理后才保存 `<nonce>.receipt.json`，其中含 ID、判断、容量与清理记录，不含账户和正文。保留 `.spent` 防重放，未用授权可用同名 `.revoked` 标记撤销。
 5. 如果进程被强行终止或清理未确认，停止后续实验。检查名称 `dra-contrast-<nonce>` 和标签 `io.dra.loop-contrast=<nonce>` 的三类资源以及该次临时工作区。仅在核实归属和清理权限后处理残留，确认无残留再申请下一次。禁止清理已有的其他实例或使用全局清理命令。
 
-参见[对照的证据边界](evidence/ai-vision-research.md#isolated-search-contrast)。常驻 IO 模式需要独立 ADR。
+#### 如何使用判定
+
+[四次实测](evidence/ai-vision-research.md#live-rule-results-and-decision)中，省略 IO 时两组都判为 `bad`。保留限定字段后，重复组仍精确定位到三次搜索，变化组变为 `good`。遇到重复组的模式，先查三次搜索为什么重试，再决定是否调整次数或超时。若只是不同查询得到相同摘要，优先检查新增证据，避免按重复请求处置。四组的 `progress` 都是 `unknown`，不能据此判断研究任务完成。普通隐私 Job 仍排除该规则。本次止于 2B-1，常驻 IO 模式需要独立 ADR。
 
 - 架构决策：[AI Vision Observability And Diagnostics Boundaries](decisions/ai-vision-observability-boundaries.md)（Accepted · Rev 8）
 - 设计规格：[DRA x Ant AI Vision Observability And Diagnostics Integration](superpowers/specs/2026-12-08-ai-vision-observability-integration-design.md)（Approved · Rev 8）

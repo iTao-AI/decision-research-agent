@@ -31,7 +31,8 @@ Directory presence does not confer verification or current release authority.
 
 | Artifact | Boundary |
 |---|---|
-| [AI Vision Phase 0](ai-vision-phase0.md) | Local v0.6.1 AIO readback, synthetic controls and two bounded public tasks. Human UI evaluation and server integration are pending. |
+| [AI Vision Phase 0](ai-vision-phase0.md) | Local v0.6.1 AIO readback, synthetic controls, two bounded public tasks and the accepted UI workflow. |
+| [AI Vision Research](ai-vision-research.md) | Opt-in privacy transport, shutdown, exclusion checks and synthetic Research readback on v0.6.1. |
 | [durable-hitl-gate-report.json](durable-hitl-gate-report.json) | Machine-readable result for the 13 controlled single-node SQLite durability and safety gates; the capability remains disabled by default. |
 | [source-archive-findings-reproduction-v1.json](source-archive-findings-reproduction-v1.json) | Selected local observation of four declared synthetic native/HTTP/CLI/consumer cases from an exact tracked source archive and fresh locked Python environment. Optional operator reproduction, not a required CI/release baseline, installable-package result or quality verification; see the [guide](../operations/source-archive-findings-reproduction.md). |
 

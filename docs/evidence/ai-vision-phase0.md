@@ -3,9 +3,8 @@
 On 2026-12-13 a local AI Vision v0.6.1 All-in-One instance with embedded
 seekdb stored all four synthetic controls and two authorized public runs.
 The [probe](../../scripts/aivision_probe.py) exercises a standalone public-only
-graph. The application server, dedicated Public Research service, Fieldwork,
-default dependencies and release gates are unchanged. Human UI evaluation and
-phase acceptance remain open.
+graph. The probe does not attach to the application server, dedicated Public
+Research service or Fieldwork. This stage was accepted for implementation.
 
 ## Reproduce the synthetic controls
 
@@ -132,6 +131,8 @@ Automated browser inspection found identical `dra.research_segment` names
 on the list. Both tasks used the same profile, so a profile suffix would
 still leave them indistinguishable. Match the trace ID and expand root
 metadata to check correlation and `privacy`. The preview shows unreported
-content without explaining why. Human assessment of list disambiguation,
-root naming and omission clarity remains pending under the
-[approved plan](../superpowers/plans/2026-12-08-ai-vision-observability-integration-plan.md).
+content without explaining why. The human review of the offline UI evidence
+accepted the current experience and prioritized completing the plan. Keep
+the stable root name. Better list disambiguation and an explanation for
+blank privacy previews remain follow-up improvements. The individual
+workflow checks above were automated.

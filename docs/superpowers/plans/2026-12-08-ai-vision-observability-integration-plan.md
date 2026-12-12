@@ -3,13 +3,10 @@
 **Approved SDD Plan (Rev 8), 2026-12-09 (synced with `main@ea8b340`).** Paired
 with [Spec (Rev 8)](../specs/2026-12-08-ai-vision-observability-integration-design.md)
 and [ADR (Rev 8)](../../decisions/ai-vision-observability-boundaries.md).
-Engineering-reviewed by Coco and formally approved by Tao and Aya on
-2026-12-09 (design-only merge; implementation has **not** started and awaits
-explicit authorization from Tao — Coco leads engineering implementation,
-Hajimi performs independent review, and Aya participates in phase value
-judgment and final acceptance; Phase 0 real AI Vision readback & public-task
-trial must pass before Phase 1, and Phase 2B remains per-run explicitly
-authorized).
+PR #199 approved the design. The [platform and public-task trial](../../evidence/ai-vision-phase0.md)
+preceded [ordinary Research implementation](../../evidence/ai-vision-research.md).
+Independent review, phase value judgment and final acceptance retain their
+separate roles. Each Track 2B collection run still requires explicit authorization.
 
 ## Phase 0: AI Vision v0.6.1 Platform & Parser-Verified Readback Baseline
 
@@ -76,7 +73,7 @@ isolation for `strict_citation_finalization`, Fieldwork, and Public Research.
 
 | Target | Change | Ownership / Boundary |
 | --- | --- | --- |
-| `requirements-observability.txt` (new) | Pin `langfuse==5.3.0` and its 13 verified transitive pins (including `opentelemetry-sdk==1.46.1`) | Optional install only; `requirements.txt` and `constraints.txt` remain untouched |
+| `requirements-observability.txt` (new) | Pin `langfuse==5.3.0` and the 12 additional runtime dependencies verified during implementation (including `opentelemetry-sdk==1.46.1`) | Optional install only; `requirements.txt` and `constraints.txt` remain untouched |
 | `agent/aivision_sanitizer.py` (new) | Pure stateless projection layer: `SanitizingSpanExporter` (value-level `ReadableSpan` projection preserving AI Vision's `observations.py`/`usage.py`/`sdk_metadata.py` core keys + `collection_mode="privacy"` + resource `telemetry.sdk.language=python`, stripping `langfuse.observation.cost_details` + `langfuse.observation.status_message` + IO/exceptions/paths, bounded-size Track 2A extractor guard, drop counter with affected `run_id`/count logging, explicit `OTLPSpanExporter(session=...)` with `session.trust_env = False`) | Zero FastAPI / global-state coupling; trivially unit-tested in isolation |
 | `agent/aivision_tracing.py` (new) | Runtime & lifecycle layer: `AIVisionTracingConfig` (startup validation + standalone pre-start local config preflight runnable before `api/server.py` starts, emitting 4-element Agent-Ready diagnostics: `code`, `offending_vars` names only / 0 secret values, `why`, `fix`; `privacy`-only on ordinary server, explicit `LANGFUSE_BASE_URL`, mutual exclusion against all 4 `LANGSMITH_`/`LANGCHAIN_` switches + `LANGSMITH_OTEL_ENABLED`, rejection of conflicting `OTEL_EXPORTER_OTLP_*` env vars), shared `aivision_tracing_session()` context manager + `AIVisionTracingRuntime` holder (strictly bounded to `privacy`-only ordinary Research and explicitly operator-authorized `public_only=True` Phase 0 / Track 2B runs—never weakening Tier 3 isolation; injectable for tests; safe no-op + one-time warning if env enabled outside `lifespan`; isolated provider `atexit` disabled/gated; 3-state monotonic process-exit shutdown separating new enqueue stop from queued-batch transmit via dedicated daemon cleanup), `StreamCancellationGuard`, and `AIVisionSegmentTracer` (fresh OTel `Context()`, `run_id + segment_id` metadata, non-sensitive root-start log line with `run_id/segment_id/trace_id/profile_id`, opaque session alias) | Lazy-imported only when `DRA_TRACING_BACKEND=aivision`; never calls global `set_tracer_provider`; never binds callbacks onto shared model objects |
 | `api/research_execution_service.py` | Accept optional `tracing_runtime` (defaulting to active runtime holder when enabled), wrap active AI Vision runs in `langsmith.tracing_context(enabled=False)`, own `run_id + segment_id` segment lifecycle, and attach per-run `AIVisionSegmentTracer` to `AccumulatorExecutionObserver` when enabled | `ResearchExecutionService` remains sole execution lifecycle owner |

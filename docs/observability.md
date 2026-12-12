@@ -137,7 +137,9 @@ python -IB scripts/aivision_loop.py plan progressing targeted-tool-io
 
 #### 逐次批准与清理
 
-本机首次对照因[回环端口未发布](evidence/ai-vision-research.md#first-duplicate-control-on-docker-desktop)在隔离检查处停止。第 2 版请求保留单一内部网络，禁止 Docker 发布端口。[短时连接](../scripts/aivision_loop_link.py)只绑定 `127.0.0.1:25174`，核对本次容器 ID 和归属，用 `docker exec -i` 在该容器内访问 `127.0.0.1:5174`。请求路径限定为本轮所需的 API，不增加容器或网络。原版审批不可复用。
+本机首次对照因[回环端口未发布](evidence/ai-vision-research.md#first-duplicate-control-on-docker-desktop)在隔离检查处停止。现行请求保留单一内部网络，禁止 Docker 发布端口。[短时连接](../scripts/aivision_loop_link.py)只绑定 `127.0.0.1:25174`，核对本次容器 ID 和归属，用 `docker exec -i` 在该容器内访问 `127.0.0.1:5174`。请求路径限定为本轮所需的 API，不增加容器或网络。
+
+第 3 版对照请求的 `native_detail` 包含固定查询顺序、官方 helper 和本地过滤器的 SHA-256。等待数据可见和最终读取均使用 `agent_product=langfuse&agent_uuid={agent_uuid}&detail=1`。修改过滤器后重新生成预览并逐项审批。第 1、2 版许可失效，见[回读验证记录](evidence/ai-vision-research.md#native-query-contract)。
 
 独立的 `health` 请求通过 `health_plan(nonce, issued_at, expires_at)` 预览，按相同审批格式执行。它只允许一次无凭据的 `GET /`，校验 HTML 类型、页面标题与挂载点。不会创建实验账号、启动研究图、导出轨迹或创建 Job。通过健康检查不会批准其他用例。
 

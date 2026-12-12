@@ -18,6 +18,7 @@ import stat
 import time
 
 _LIMIT = 8192
+HELPER_SHA = "8067da413ed8eb0837696bfd69359758a654c9dbf247c93612db4750cb33be7a"
 # Docker Desktop OCI descriptor verified against the v0.6.1 ARM64 config.
 IMAGE = "sha256:abadf7a940782f2a7163598c08e2e7af4d74eb05c44fd4acbe1603fc784cf474"
 
@@ -31,7 +32,7 @@ def _request(case, mode, nonce, issued, expires, scope):
     _require(type(nonce) is str and re.fullmatch("[0-9a-f]{32}", nonce))
     _require(type(issued) is int and type(expires) is int and 0 < expires - issued <= 3600)
     return {
-        "version": 2,
+        "version": 3,
         "nonce": nonce,
         "issued_at": issued,
         "expires_at": expires,
@@ -76,7 +77,7 @@ def _comparison(case, mode, nonce, issued):
     _require(type(case) is str and case in ("duplicate", "progressing"))
     _require(type(mode) is str and mode in ("privacy", "targeted-tool-io"))
     _require(type(issued) is int)
-    return _request(case, mode, nonce, issued, issued + 3600, {
+    request = _request(case, mode, nonce, issued, issued + 3600, {
         "tool": "internet_search",
         "queries": ["sample-a"] * 3 if case == "duplicate" else [
             "sample-a", "sample-b", "sample-c",
@@ -86,6 +87,12 @@ def _comparison(case, mode, nonce, issued):
         "diagnoser": "builtin common/stuck_loop",
         "judge": False,
     })
+    request["native_detail"] = {
+        "query": "agent_product=langfuse&agent_uuid={agent_uuid}&detail=1",
+        "helper_sha256": HELPER_SHA,
+        "filter_sha256": hashlib.sha256(Path(__file__).with_name("aivision_loop_link.py").read_bytes()).hexdigest(),
+    }
+    return request
 
 
 def health_plan(nonce: str, issued_at: int, expires_at: int) -> dict:

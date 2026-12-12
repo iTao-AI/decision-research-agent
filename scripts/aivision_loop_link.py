@@ -21,7 +21,8 @@ _AGENT = r"\?agent_uuid=" + _ID
 _PATHS = {
     "GET": (
         "/api/v1/auth/(?:csrf|me)", _SPACE + "/agents",
-        _SPACE + r"/signoz/trace/[0-9a-f]{32}/detail" + _AGENT + "&agent_product=langfuse&detail=1",
+        # Pinned v0.6.1 sample_trace.wait_for_trace emits product first.
+        _SPACE + r"/signoz/trace/[0-9a-f]{32}/detail\?agent_product=langfuse&agent_uuid=" + _ID + "&detail=1",
         _SPACE + "/diagnose/(?:runs/options|tasks/[0-9a-f]{32}|records/r-[0-9a-f]{16})" + _AGENT,
         _SPACE + "/diagnose/records" + _AGENT + "&job_uuid=[0-9a-f]{32}&task_uuid=[0-9a-f]{32}",
     ),

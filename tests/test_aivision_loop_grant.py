@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+from pathlib import Path
 
 import pytest
 
@@ -41,7 +42,11 @@ def _approval(directory, preview):
 @pytest.mark.parametrize("mode", ["privacy", "targeted-tool-io"])
 def test_preview_and_consumption(directory, case, queries, mode):
     path, request, args = sample(directory, case, mode)
-    assert request["version"] == 2
+    assert request["version"] == 3
+    assert request["native_detail"]["query"] == "agent_product=langfuse&agent_uuid={agent_uuid}&detail=1"
+    assert request["native_detail"]["helper_sha256"] == grants.HELPER_SHA
+    assert request["native_detail"]["filter_sha256"] == hashlib.sha256(
+        Path(grants.__file__).with_name("aivision_loop_link.py").read_bytes()).hexdigest()
     nonce = request["nonce"]
     assert len(nonce) == 32 and int(nonce, 16) > 0
     assert request["case"] == case and request["collection_mode"] == mode
@@ -96,6 +101,10 @@ def test_batch_lock_and_failed_body(directory):
 
 @pytest.mark.parametrize("change", [
     lambda r: r.update(version=1),
+    lambda r: r.update(version=2),
+    lambda r: r["native_detail"].update(query="agent_uuid={agent_uuid}&agent_product=langfuse&detail=1"),
+    lambda r: r["native_detail"].update(filter_sha256="0"*64),
+    lambda r: r.pop("native_detail"),
     lambda r: r.update(version=True),
     lambda r: r.update(issued_at=1700000000.0),
     lambda r: r.update(issued_at=1700000001, expires_at=1700003601),
@@ -180,7 +189,7 @@ def health(directory):
 
 def test_health_scope_and_transport(directory):
     path, req, args = health(directory)
-    assert req["version"] == 2
+    assert req["version"] == 3 and "native_detail" not in req
     assert req["case"] == "health" and req["collection_mode"] == "none"
     assert req["scope"] == {
         "method": "GET", "path": "/", "count": 1, "account": False, "keys": False,

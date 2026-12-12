@@ -81,11 +81,19 @@ def detail(batch, receipt):
     rows = []
     for s in batch:
         attrs = dict(s.attributes)
+        attrs.update({"aivision.otlp.scope.name": "langfuse-sdk", "aivision.otlp.scope.version": "5.3.0",
+                      "aivision.otlp.sdk.language": "python"})
+        sources = {}
         if attrs[OBS+"type"] == "tool":
             attrs.update({"gen_ai.tool.call.name": s.name, "gen_ai.tool.name": s.name})
+            sources.update({"gen_ai.tool.call.name": "span.name", "gen_ai.tool.name": "span.name"})
         if OBS+"input" in attrs:
             attrs.update({"gen_ai.tool.call.arguments": attrs[OBS+"input"],
                           "gen_ai.tool.call.result": attrs[OBS+"output"]})
+            sources.update({"gen_ai.tool.call.arguments": OBS+"input",
+                            "gen_ai.tool.call.result": OBS+"output"})
+        if sources:
+            attrs["aivision.normalization.sources"] = json.dumps(sources)
         resource = {**s.resource.attributes, "aivision.agent.id": "agent", "aivision.space.id": "space"}
         row = dict(trace_id=tid, span_id=f"{s.context.span_id:016x}", name=s.name,
                    parent_span_id=f"{s.parent.span_id:016x}" if s.parent else "",
@@ -100,7 +108,8 @@ def detail(batch, receipt):
 @pytest.mark.parametrize("mode", ["privacy", "targeted-tool-io"])
 @pytest.mark.parametrize("fault", ["other", "missing", "root", "args", "result", "body", "attr",
                                   "resource", "seal", "tool", "status", "top", "bool", "scope",
-                                  "normalization", "none"])
+                                  "normalization", "missing-source", "missing-origin",
+                                  "flat-attribute", "flat-resource", "root-disagrees", "child-root", "none"])
 def test_native_storage_and_readback_must_agree(mode, fault):
     req, items = fixture(mode=mode)
     batch, receipt = trace.project(req, RUN, items)
@@ -136,8 +145,30 @@ def test_native_storage_and_readback_must_agree(mode, fault):
         a["payload"]["attributes"]["aivision.otlp.scope.name"] = "foreign"
     if fault == "normalization":
         a["attributes"]["aivision.normalization.sources"] = '{"new.field":"private"}'
+    if fault == "missing-source":
+        b["attributes"].pop("aivision.normalization.sources")
+    if fault == "missing-origin":
+        task["payload"]["attributes"].pop("aivision.otlp.sdk.language")
+    if fault == "flat-attribute":
+        b["attributes.langfuse.observation.input"] = "private"
+    if fault == "flat-resource":
+        task["payload"]["resource.attributes.aivision.space.id"] = "other"
+    if fault == "root-disagrees":
+        root["payload"]["parent_span_id"] = None
+    if fault == "child-root":
+        task["parent_span_id"] = task["payload"]["parent_span_id"] = "0"*16
     if fault == "none":
         trace.verify(result, "space", "agent", batch, receipt)
     else:
         with pytest.raises(ValueError):
             trace.verify(result, "space", "agent", batch, receipt)
+
+
+@pytest.mark.parametrize("parent", ["", None, "0"*16])
+def test_native_root_encoding_must_agree_in_both_copies(parent):
+    req, items = fixture()
+    batch, receipt = trace.project(req, RUN, items)
+    result = detail(batch, receipt)
+    root = result["spans"][0]
+    root["parent_span_id"] = root["payload"]["parent_span_id"] = parent
+    trace.verify(result, "space", "agent", batch, receipt)

@@ -1,12 +1,17 @@
 """Local protocol tests with no Docker host or AIO data."""
 from http.client import HTTPConnection
+import json
+import re
 import socket
 import subprocess
 import time
+from urllib.parse import parse_qsl, urlencode
+from urllib.request import ProxyHandler, Request, build_opener
 
 import pytest
 
 from scripts import aivision_loop_link as link
+from scripts import aivision_loop as cli
 from scripts.aivision_loop_grant import plan, health_plan
 
 CID = "a"*64
@@ -116,3 +121,70 @@ def test_fixed_child_command_does_not_include_requests(monkeypatch):
     monkeypatch.setattr(link.subprocess, "run", fake)
     assert link._exchange(CID, "POST", "/api/v1/auth/login", {}, b"CANARY") == (200, [], b"{}")
     compile(link.CHILD, "test_child", "exec")
+
+
+@pytest.mark.parametrize("case,verdict", [("duplicate", "bad"), ("progressing", "good")])
+def test_exact_client_sequence_through_local_filter(case, verdict, monkeypatch):
+    """Exercise all URLs, including the pinned helper's own wait_for_trace order."""
+    from test_aivision_loop_job import SPACE, AGENT, TRACE, SPANS, SelectedTrace, loop, receipt
+    state = SelectedTrace(verdict)
+    seen = []
+    base = "/api/v1/spaces/" + SPACE
+    native = {"traceId": TRACE, "meta": {"expectedSpanCount": 3, "complete": True},
+              "spans": [{"span_id": sid, "trace_id": TRACE} for sid in SPANS]}
+    def answer(cid, method, url, headers, body):
+        seen.append(url)
+        assert link.HEADER not in headers
+        path, _, query = url.partition("?")
+        if path == base + "/signoz/trace/" + TRACE + "/detail":
+            assert query == f"agent_product=langfuse&agent_uuid={AGENT}&detail=1"
+            value = native
+        elif path.startswith(base + "/diagnose/"):
+            value = state.api(path.removeprefix("/api/v1"), params=dict(parse_qsl(query)),
+                              body=json.loads(body) if body else None)
+        else:
+            value = {}
+        return 200, [("Content-Type","application/json")], json.dumps({"code":0,"data":value}).encode()
+    monkeypatch.setattr(link, "_exchange", answer)
+    req = plan(case, "privacy")["request"]
+    with link.connection(req, CID, lambda: True) as server:
+        class Client:
+            def api(self, path, *, params=None, body=None):
+                url = "http://%s:%d/api/v1" % server.server_address + path
+                if params:
+                    url += "?" + urlencode(params)
+                request = Request(url, data=json.dumps(body).encode() if body is not None else None,
+                                  headers={link.HEADER: server.access})
+                with build_opener(ProxyHandler({})).open(request, timeout=3) as response:
+                    return json.load(response)["data"]
+        def wait(client, space_id, demo):
+            params = dict(agent_product=demo["agent_product"], agent_uuid=demo["agent_uuid"], detail="1")
+            assert client.api(f"/spaces/{space_id}/signoz/trace/{TRACE}/detail", params=params) == native
+        client = Client()
+        assert cli._readback({"wait_for_trace": wait}, client, SPACE, AGENT, TRACE, 3) == native
+        assert seen[0] == seen[1]
+        assert loop.run(client, SPACE, AGENT, receipt(case=case))["verdict"] == verdict
+        for path, body in (("/auth/csrf", None), ("/auth/register", {}), ("/auth/login", {}),
+                           ("/auth/me", None), (f"/spaces/{SPACE}/agents", None),
+                           (f"/spaces/{SPACE}/agents/create", {}), (f"/spaces/{SPACE}/space-keys", {})):
+            assert client.api(path, body=body) == {}
+        assert post(server, "/api/public/otel/v1/traces") == 200
+        assert len(seen) == 15
+
+
+@pytest.mark.parametrize("query", [
+    "agent_product=langfuse&agent_uuid={agent}&detail=1",
+    "agent_product=langfuse&agent_uuid={agent}&detail=0",
+    "agent_product=langfuse&agent_uuid={agent}",
+    "agent_uuid={agent}&detail=1",
+    "agent_uuid={agent}&agent_product=langfuse&detail=1",
+    "agent_product=langfuse&agent_uuid={agent}&detail=1&detail=1",
+    "agent_product=other&agent_uuid={agent}&detail=1",
+    "agent_product=langfuse&agent_uuid={agent}&detail=1&extra=1",
+    "agent_product=langfuse&agent_uuid={agent}&agent_uuid={agent}&detail=1",
+])
+def test_native_readback_filter_is_closed(query):
+    from test_aivision_loop_job import SPACE, AGENT, TRACE
+    url = f"/api/v1/spaces/{SPACE}/signoz/trace/{TRACE}/detail?" + query.format(agent=AGENT)
+    expected = query == "agent_product=langfuse&agent_uuid={agent}&detail=1"
+    assert any(re.fullmatch(pattern, url) for pattern in link._PATHS["GET"]) == expected

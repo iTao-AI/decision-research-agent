@@ -243,3 +243,32 @@ removing the container, volume, network and temporary workspace. A second
 check found none of those resources and confirmed the host port was free.
 The receipt matched the consumed request digest. No research authorization
 was inferred from this health result.
+
+### Native query contract
+
+The next authorized duplicate control on 2026-12-13 completed the
+synthetic graph and received a successful HTTP response for a single
+privacy batch. The local request filter then rejected the first native
+read. The pinned `wait_for_trace` helper put `agent_product` before
+`agent_uuid`. The original filter required the reverse order.
+Ingestion persistence could not be confirmed, no Job was submitted and
+no verdict was obtained. The runner closed its connection. A separate
+check confirmed release of all three Docker resources, the workspace
+and port. The unused authorizations for this version were revoked.
+
+Request version 3 binds the [filter](../../scripts/aivision_loop_link.py)
+and pinned helper hashes to the comparison scope. Both reads now require
+the exact product, Agent UUID and detail flag, in the helper's order.
+Missing, repeated and additional parameters are rejected.
+The [local protocol tests](../../tests/test_aivision_loop_link.py)
+cover the account, ingest, readback and Job paths. Native verification
+also rejects flattened attribute overrides, missing SDK or tool provenance
+and inconsistent parent IDs.
+
+An additional offline replay used the actual v0.6.1 `Platform` and
+`wait_for_trace` on disposable loopback ports with in-memory responses.
+For each of two fixtures the filter admitted four identical detail GETs
+(not yet visible, incomplete, complete, final read) and six diagnostic
+requests. Each simulated Job was submitted once, including when its
+records list was initially empty. The local worker exited and its port
+was reusable in both cases. This check does not measure the live rule.

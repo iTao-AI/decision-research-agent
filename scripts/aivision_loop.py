@@ -28,13 +28,12 @@ ROOT = Path(__file__).resolve().parents[1]
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
-from scripts.aivision_loop_grant import IMAGE, consume, plan
+from scripts.aivision_loop_grant import HELPER_SHA, IMAGE, consume, plan
 from scripts.aivision_loop_link import BIND, HEADER, connection, health as _health, released
 from scripts.aivision_privacy_job import require
 
 STATE = ROOT / "output/aiv2b"
 _HELPER = ROOT / "output/aiv0/.upstream/deploy/all-in-one/sample_trace.py"
-_SHA = "8067da413ed8eb0837696bfd69359758a654c9dbf247c93612db4750cb33be7a"
 LABEL = "io.dra.loop-contrast"
 _ORIGIN = "http://127.0.0.1:25174"
 _KINDS = ("network", "volume", "container")
@@ -216,6 +215,15 @@ def _account(api, request, access):
     return client, space, agent, key
 
 
+def _readback(api, client, space, agent, tid, count):
+    # Preserve the exact field order used by the pinned wait helper in both GETs.
+    api["wait_for_trace"](client, space, {
+        "agent_uuid": agent, "agent_product": "langfuse", "trace_id": tid, "span_count": count,
+    })
+    return client.api(f"/spaces/{space}/signoz/trace/{tid}/detail",
+                      params=dict(agent_product="langfuse", agent_uuid=agent, detail="1"))
+
+
 def _trial(request, workspace, api, access):
     from opentelemetry.exporter.otlp.proto.common.trace_encoder import encode_spans
     from agent.aivision_sanitizer import _PrivacySession
@@ -242,12 +250,8 @@ def _trial(request, workspace, api, access):
         _current(request)
         session.post(endpoint, data=gzip.compress(wire), timeout=25)
     _stage("native_readback")
-    tid = selection["trace_id"]
-    api["wait_for_trace"](client, space, {
-        "agent_uuid": agent, "agent_product": "langfuse", "trace_id": tid, "span_count": len(batch),
-    })
-    native = client.api(f"/spaces/{space}/signoz/trace/{tid}/detail",
-                        params=dict(agent_uuid=agent, agent_product="langfuse", detail="1"))
+    native = _readback(api, client, space, agent, selection["trace_id"], len(batch))
+    _stage("verify_native")
     aivision_loop_trace.verify(native, space, agent, batch, selection)
     _current(request)
     _stage("rule_only_diagnosis")
@@ -262,7 +266,7 @@ def _preflight():
     require(version("langfuse") == "5.3.0" and version("opentelemetry-sdk") == "1.46.1",
             "wrong SDK")
     raw = _HELPER.read_bytes()
-    require(hashlib.sha256(raw).hexdigest() == _SHA, "wrong AIO helper")
+    require(hashlib.sha256(raw).hexdigest() == HELPER_SHA, "wrong AIO helper")
     api = {"__name__": "pinned_sample_trace"}
     exec(compile(raw, "pinned_sample_trace", "exec"), api)
     return api

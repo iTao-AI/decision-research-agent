@@ -136,6 +136,10 @@ def verify(detail, space, agent, batch, receipt):
         code = sent.status.status_code
         parent = f"{sent.parent.span_id:016x}" if sent.parent else ""
         payload = row["payload"]
+        stored_parent = row["parent_span_id"]
+        require(stored_parent == payload["parent_span_id"]
+                and (stored_parent == parent if sent.parent else stored_parent in ("", None, "0"*16)),
+                "unexpected parent")
         resource = row["resource"]
         require(row["space_id"] == space and resource["aivision.agent.id"] == agent
                 and resource["aivision.space.id"] == space
@@ -156,17 +160,19 @@ def verify(detail, space, agent, batch, receipt):
             sources.update({"gen_ai.tool.name": "span.name", "gen_ai.tool.call.name": "span.name"})
         for stored in (row, payload):
             require(stored["trace_id"] == tid and stored["span_id"] == sid
-                    and (stored["parent_span_id"] or "") == parent and stored["name"] == sent.name
+                    and stored["name"] == sent.name
                     and not stored.get("events") and not stored.get("links")
                     and stored.get("input") is None and stored.get("output") is None
-                    and not any(k.startswith(("aivision.", "gen_ai.", "langfuse.")) for k in stored),
+                    and not any(k.startswith(("aivision.", "gen_ai.", "langfuse.", "attributes.",
+                                              "resource.attributes.")) for k in stored),
                     "unexpected native identity or content")
             values = stored["attributes"].copy()
             require(values.pop("langfuse.trace.tags", []) == [], "unexpected tags")
             for key, value in (("aivision.otlp.scope.name", "langfuse-sdk"),
                                ("aivision.otlp.scope.version", "5.3.0"),
                                ("aivision.otlp.sdk.language", "python")):
-                require(values.pop(key, value) == value, "unexpected SDK origin")
+                require(values.pop(key, None) == value, "unexpected SDK origin")
+            require(not sources or "aivision.normalization.sources" in values, "missing provenance")
             if "aivision.normalization.sources" in values:
                 origin = json.loads(values.pop("aivision.normalization.sources"),
                                     object_pairs_hook=privacy._unique_object)

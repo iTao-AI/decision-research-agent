@@ -72,8 +72,7 @@ class Local:
                 assert "--internal" in args
             if kind == "container":
                 assert "--pull=never" in args and args[-1] == cli.IMAGE
-                assert args[args.index("--publish")+1] == "127.0.0.1:25174:5174"
-                assert args.count("--publish") == 1
+                assert not {"--publish", "--publish-all", "-p", "-P"}.intersection(args)
                 assert "--mount" in args and "--privileged" not in args
             return "f"*64 if kind != "volume" else self.name
         if action == "inspect":
@@ -151,15 +150,16 @@ def test_runtime_requires_empty_environment_and_isolation(monkeypatch):
         cli._preflight()
 
 
-@pytest.mark.parametrize("change", ["image", "bind", "network", "volume", "capacity", "none"])
+@pytest.mark.parametrize("change", ["image", "bind", "published", "network", "volume", "capacity", "none"])
 def test_ready_requires_local_internal_instance_and_capacity(change, monkeypatch):
     name = "dra-contrast-" + "b"*32
     info = {
+        "Id": "f" * 64,
+        "HostConfig": {"PortBindings": {"5174/tcp": [{}]} if change == "published" else {}},
         "Image": "unrelated" if change == "image" else cli.IMAGE,
         "NetworkSettings": {
             "Networks": {name: {}},
-            "Ports": {"5174/tcp": [{"HostIp": "0.0.0.0" if change == "bind" else "127.0.0.1",
-                                     "HostPort": "25174"}]},
+            "Ports": {"5174/tcp": [{"HostIp": "0.0.0.0", "HostPort": "25174"}] if change == "bind" else []},
         },
         "Mounts": [{"Type": "volume", "Name": "old" if change == "volume" else name,
                     "Destination": "/data"}],
@@ -174,7 +174,7 @@ def test_ready_requires_local_internal_instance_and_capacity(change, monkeypatch
         return json.dumps(info)
     monkeypatch.setattr(cli, "_docker", read)
     if change == "none":
-        assert cli._ready(name) == 4999900
+        assert cli._ready(name) == (4999900, "f"*64)
     else:
         with pytest.raises(ValueError):
             cli._ready(name)
@@ -182,6 +182,55 @@ def test_ready_requires_local_internal_instance_and_capacity(change, monkeypatch
 
 def test_previews_bind_the_exact_offline_image():
     assert plan("duplicate", "privacy")["request"]["target"]["image"] == cli.IMAGE
+
+
+def test_healthy_internal_aio_uses_no_published_port_and_health_only(monkeypatch):
+    from contextlib import contextmanager
+    from scripts.aivision_loop_grant import health_plan
+    import time
+    now = int(time.time())
+    req = health_plan("b"*32, now, now+120)["request"]
+    docker = Local(req)
+    phases = []
+    def read(*args):
+        if args[:2] == ("image", "inspect"):
+            return cli.IMAGE + " linux/arm64"
+        if args[1] == "inspect" and args[-2] == "{{.Internal}}":
+            return "true"
+        if args[1] == "inspect" and "Health" in args[-2]:
+            return "running healthy"
+        if args[1] == "inspect" and args[-2] == "{{json .}}":
+            return json.dumps({
+                "Image": cli.IMAGE, "Id": "f"*64,
+                "NetworkSettings": {"Networks": {docker.name: {}}, "Ports": {"5174/tcp": []}},
+                "HostConfig": {"PortBindings": {}},
+                "Mounts": [{"Type": "volume", "Name": docker.name, "Destination": "/data"}],
+            })
+        if args[1] == "exec":
+            return "fs 5000000 100 4999900 1% /data" if "df" in args else "1024 /data"
+        if args[1] == "stop":
+            phases.append("stop")
+        return docker(*args)
+    @contextmanager
+    def link(*args):
+        phases.append("open")
+        yield None
+        phases.append("closed")
+    def health(*args):
+        phases.append("root")
+        return dict(web_status=200)
+    monkeypatch.setattr(cli, "_preflight", lambda: {})
+    monkeypatch.setattr(cli, "_docker", read)
+    monkeypatch.setattr(cli, "_trial", lambda *args: pytest.fail("unexpected trial"))
+    monkeypatch.setattr(cli, "_link", link)
+    monkeypatch.setattr(cli, "released", lambda addr: None)
+    monkeypatch.setattr(cli, "_health", health)
+    monkeypatch.setenv("HOME", "test")
+    result = cli._execute(req)
+    assert result["cleanup_verified"] and result["web_status"] == 200
+    assert not docker.existing
+    assert not Path(cli.os.environ["HOME"]).exists()
+    assert phases == ["open", "root", "closed", "stop"]
 
 
 def test_broken_diagnostics_do_not_skip_cleanup(monkeypatch):
@@ -193,6 +242,24 @@ def test_broken_diagnostics_do_not_skip_cleanup(monkeypatch):
     with cli.instance(req, docker):
         monkeypatch.setattr(sys, "stderr", Closed())
     assert not docker.existing
+
+
+def test_link_exit_cannot_be_cut_short_by_interrupt(monkeypatch):
+    from contextlib import contextmanager
+    import signal
+    closed = []
+
+    @contextmanager
+    def fake_link(*args):
+        yield object()
+        signal.raise_signal(signal.SIGINT)
+        closed.append(True)
+
+    monkeypatch.setattr(cli, "connection", fake_link)
+    with pytest.raises(KeyboardInterrupt):
+        with cli._link(plan("duplicate", "privacy")["request"], "a"*64):
+            pass
+    assert closed == [True]
 
 
 def test_interrupt_during_cleanup_is_delivered_after_all_removals():

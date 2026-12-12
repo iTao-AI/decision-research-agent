@@ -137,6 +137,10 @@ python -IB scripts/aivision_loop.py plan progressing targeted-tool-io
 
 #### 逐次批准与清理
 
+本机首次对照因[回环端口未发布](evidence/ai-vision-research.md#first-duplicate-control-on-docker-desktop)在隔离检查处停止。第 2 版请求保留单一内部网络，禁止 Docker 发布端口。[短时连接](../scripts/aivision_loop_link.py)只绑定 `127.0.0.1:25174`，核对本次容器 ID 和归属，用 `docker exec -i` 在该容器内访问 `127.0.0.1:5174`。请求路径限定为本轮所需的 API，不增加容器或网络。原版审批不可复用。
+
+独立的 `health` 请求通过 `health_plan(nonce, issued_at, expires_at)` 预览，按相同审批格式执行。它只允许一次无凭据的 `GET /`，校验 HTML 类型、页面标题与挂载点。不会创建实验账号、启动研究图、导出轨迹或创建 Job。通过健康检查不会批准其他用例。
+
 1. 使用专用的本机 ARM64 Docker Desktop、空闲的 `127.0.0.1:25174`、[可选依赖环境](evidence/ai-vision-research.md#reproduce-the-local-checks)和[已核实的 v0.6.1 发布资产](evidence/ai-vision-phase0.md)。将上游固定提交的 [sample_trace.py](https://github.com/antgroup/ai-vision/blob/faf1080e3780296879a42aba827121f3ce2c717d/deploy/all-in-one/sample_trace.py) 放在忽略目录 `output/aiv0/.upstream/deploy/all-in-one/`。脚本锁定该文件的 SHA-256、本机镜像描述符、Unix socket 和回环地址。不会下载或替换镜像。
 2. 由有权批准的操作者逐条核对预览的范围、目标、清理方式、有效期和 SHA-256。每次明确同意后，才在本机专用 `output/aiv2b/` 目录（0700）保存 `<nonce>.json`（0600）。文件仅有两个字段，`request` 是预览中的完整同名对象，`approved` 为布尔值 `true`。这是本地审批记录，摘要只校验范围一致性，不能证明审批人身份。勿把预览本身当作批准。
 3. 在仓库根目录，用已获批的 nonce 和摘要执行一次。启动前消耗授权，一小时后失效。目录锁覆盖整个生命周期，不允许并发。失败、超时或调整范围都需要重新预览和批准。
@@ -145,7 +149,7 @@ python -IB scripts/aivision_loop.py plan progressing targeted-tool-io
 env -i PYTHON_DOTENV_DISABLED=1 .venv/bin/python -IB scripts/aivision_loop.py run "$NONCE" "$SHA256"
 ```
 
-4. 每次新建内部网络、独立数据卷和容器，使用临时账号、个人 Space 和空项目。核对挂载与端口并要求至少 2 GiB 可用空间。每次只发送一个不超过 1 MiB 的未压缩 protobuf 批次。完成后按归属清理容器、含轨迹与诊断记录的卷、网络和临时工作区。确认清理后才保存 `<nonce>.receipt.json`，其中含 ID、判断、容量与清理记录，不含账户和正文。保留 `.spent` 防重放。
+4. 每次新建内部网络、独立数据卷和容器。核对挂载与端口并要求至少 2 GiB 可用空间。研究对照使用临时账号、个人 Space 和空项目，每次只发送一个不超过 1 MiB 的未压缩 protobuf 批次。结束时先收回连接和子进程，按归属清理容器、含轨迹与诊断记录的卷、网络和临时工作区，再确认端口已释放。确认清理后才保存 `<nonce>.receipt.json`，其中含 ID、判断、容量与清理记录，不含账户和正文。保留 `.spent` 防重放，未用授权可用同名 `.revoked` 标记撤销。
 5. 如果进程被强行终止或清理未确认，停止后续实验。检查名称 `dra-contrast-<nonce>` 和标签 `io.dra.loop-contrast=<nonce>` 的三类资源以及该次临时工作区。仅在核实归属和清理权限后处理残留，确认无残留再申请下一次。禁止清理已有的其他实例或使用全局清理命令。
 
 参见[对照的证据边界](evidence/ai-vision-research.md#isolated-search-contrast)。常驻 IO 模式需要独立 ADR。

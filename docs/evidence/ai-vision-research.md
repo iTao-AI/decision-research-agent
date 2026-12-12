@@ -201,3 +201,45 @@ searches. Argument changes alone do not establish research progress.
 Without separate, authorized platform receipts and verified deletion,
 the effect on triage remains unmeasured. No change to the ordinary
 privacy Job profile or broader IO collection is authorized.
+
+### First duplicate control on Docker Desktop
+
+On 2026-12-13 the first authorized duplicate control with omitted IO
+stopped at the isolation check. On this host (Docker Engine 29.7.2),
+the pinned container was healthy and the network was internal. Inspect
+returned `{"5174/tcp":[]}` despite the requested loopback publication.
+The instance therefore lacked the required host binding. No account,
+graph, trace or Job was created. Capacity was not measured. The runner
+consumed this authorization and issued no successful receipt.
+
+The runner reported removal. Independent checks found no matching
+container, network, volume or temporary workspace. The other three
+authorizations were revoked before launch. This observation only establishes
+the behavior of this local network configuration. A healthy container
+alone cannot certify that the approved endpoint exists. The
+[offline regression](../../tests/test_aivision_loop.py) reproduces the
+empty binding and checks the new isolated path and teardown order.
+The second request format requires an internal network and zero Docker
+port mappings. A short-lived [loopback connection](../../scripts/aivision_loop_link.py)
+checks ownership against the container ID before each exchange. It sends
+only approved paths to the fixed web listener inside that container.
+The earlier authorizations cannot be used with this request format.
+
+### Isolated connection check
+
+On 2026-12-13 a separately approved health run used a fresh container,
+internal network and data volume with no published Docker ports. The
+host connection forwarded one unauthenticated `GET /` to the container's
+web listener. HTTP 200, HTML content type, the AI Vision title and the
+root element matched the [official page](https://github.com/antgroup/ai-vision/blob/faf1080e3780296879a42aba827121f3ce2c717d/ai-vision/vfe/index.html).
+The image also performs its own internal readiness checks.
+The runner created no account, started no research and sent no telemetry.
+
+Before the read, `df -Pk /data` reported 10,218,828 KiB available.
+After the read, `du -sk /data` reported 386,756 KiB for the whole
+disposable instance, including startup data. This does not measure storage
+per trace. The runner closed the connection and child process before
+removing the container, volume, network and temporary workspace. A second
+check found none of those resources and confirmed the host port was free.
+The receipt matched the consumed request digest. No research authorization
+was inferred from this health result.

@@ -8,7 +8,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 from base64 import b64encode
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 import gzip
 import hashlib
 from importlib.metadata import version
@@ -16,6 +16,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import re
 import secrets
 import signal
 import subprocess
@@ -28,6 +29,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
 from scripts.aivision_loop_grant import IMAGE, consume, plan
+from scripts.aivision_loop_link import BIND, HEADER, connection, health as _health, released
 from scripts.aivision_privacy_job import require
 
 STATE = ROOT / "output/aiv2b"
@@ -109,7 +111,6 @@ def instance(request, docker):
             "--cpus", "2", "--memory", "6g", "--ulimit", "nofile=65536:65536",
             "--ulimit", "core=0", "--stop-timeout", "120", "--log-driver", "none",
             "--mount", f"type=volume,source={name},target=/data",
-            "--publish", "127.0.0.1:25174:5174",
             "--env", "AIVISION_PUBLIC_BASE_URL=" + _ORIGIN,
             "--env", "AIVISION_OTLP_INGEST_ENDPOINT=http://127.0.0.1:4318", IMAGE,
         ),
@@ -168,17 +169,32 @@ def _ready(name):
     ports = {k: v for k, v in info["NetworkSettings"]["Ports"].items() if v}
     mounts = info["Mounts"]
     require(info["Image"] == IMAGE and set(info["NetworkSettings"]["Networks"]) == {name}
-            and ports == {"5174/tcp": [{"HostIp": "127.0.0.1", "HostPort": "25174"}]}
+            and not ports and not info["HostConfig"]["PortBindings"]
+            and re.fullmatch("[a-f0-9]{64}", info["Id"])
             and len(mounts) == 1 and mounts[0]["Type"] == "volume"
             and mounts[0]["Name"] == name and mounts[0]["Destination"] == "/data",
             "instance scope mismatch")
     available = int(_docker("container", "exec", name, "df", "-Pk", "/data").splitlines()[-1].split()[3])
     require(available >= 2 * 1024 * 1024, "insufficient capacity")
-    return available
+    return available, info["Id"]
 
 
-def _account(api, request):
+@contextmanager
+def _link(request, cid):
+    def owned():
+        return _owned(_docker, "container", cid, request["nonce"])
+    stack = ExitStack()
+    try:
+        yield stack.enter_context(connection(request, cid, owned))
+    finally:
+        with _defer_interrupt():
+            _stage("closing_link")
+            stack.close()
+
+
+def _account(api, request, access):
     client = _bounded(api["Platform"](25174), request)
+    client.request.addheaders.append((HEADER, access))
     require(client.origin == _ORIGIN, "invalid origin")
     identity = api["resource_id"]
     email = secrets.token_hex(12) + "@example.invalid"
@@ -200,13 +216,13 @@ def _account(api, request):
     return client, space, agent, key
 
 
-def _trial(request, workspace, api):
+def _trial(request, workspace, api, access):
     from opentelemetry.exporter.otlp.proto.common.trace_encoder import encode_spans
     from agent.aivision_sanitizer import _PrivacySession
     from scripts import aivision_loop_job, aivision_loop_trace
 
     _stage("temporary_account")
-    client, space, agent, key = _account(api, request)
+    client, space, agent, key = _account(api, request, access)
     _stage("synthetic_graph")
     _current(request)
     batch, selection = asyncio.run(asyncio.wait_for(
@@ -216,9 +232,15 @@ def _trial(request, workspace, api):
     endpoint = _ORIGIN + "/api/public/otel/v1/traces"
     authorization = "Basic " + b64encode(f"{agent}:{key}".encode()).decode("ascii")
     _stage("single_export")
-    with _PrivacySession(endpoint, authorization) as session:
+
+    class LocalSession(_PrivacySession):
+        def send(self, prepared, **kwargs):
+            prepared.headers[HEADER] = access
+            return super().send(prepared, **kwargs)
+
+    with LocalSession(endpoint, authorization) as session:
         _current(request)
-        session.post(endpoint, data=gzip.compress(wire), timeout=10)
+        session.post(endpoint, data=gzip.compress(wire), timeout=25)
     _stage("native_readback")
     tid = selection["trace_id"]
     api["wait_for_trace"](client, space, {
@@ -249,6 +271,7 @@ def _preflight():
 def _execute(request):
     _stage("preflight")
     api = _preflight()
+    released(BIND)
     with TemporaryDirectory(prefix="dra-contrast-") as home:
         os.environ["HOME"] = home
         workspace = Path(home) / "workspace"
@@ -258,11 +281,20 @@ def _execute(request):
         _stage("provision")
         with instance(request, _docker) as name:
             _stage("isolation_check")
-            available = _ready(name)
-            result = _trial(request, workspace, api)
+            available, cid = _ready(name)
+            _current(request)
+            with _link(request, cid) as server:
+                if request["case"] == "health":
+                    _stage("web_root")
+                    result = dict(case="health", collection_mode="none", **_health(server))
+                else:
+                    result = _trial(request, workspace, api, server.access)
+            _stage("link_closed")
             used = int(_docker("container", "exec", name, "du", "-sk", "/data").split()[0])
     require(not Path(home).exists(), "workspace residue")
     _stage("workspace_absent")
+    released(BIND)
+    _stage("port_released")
     return dict(**result, free_kib_before=available, data_kib_after=used,
                 cleanup=request["cleanup"], cleanup_verified=True)
 

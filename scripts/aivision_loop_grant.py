@@ -1,4 +1,4 @@
-"""Preview and consume one operator-approved, synthetic AI Vision comparison run.
+"""Preview and consume one operator-approved, AI Vision comparison or health check.
 
 The caller fixes the private directory. An operator supplies the approval there
 after reviewing the preview. A spent nonce remains consumed even on failure.
@@ -27,37 +27,40 @@ def _require(condition):
         raise ValueError("invalid or expired comparison approval")
 
 
-def _request(case, mode, nonce, issued):
-    _require(type(case) is str and case in ("duplicate", "progressing"))
-    _require(type(mode) is str and mode in ("privacy", "targeted-tool-io"))
+def _request(case, mode, nonce, issued, expires, scope):
+    _require(type(nonce) is str and re.fullmatch("[0-9a-f]{32}", nonce))
+    _require(type(issued) is int and type(expires) is int and 0 < expires - issued <= 3600)
     return {
-        "version": 1,
+        "version": 2,
         "nonce": nonce,
         "issued_at": issued,
-        "expires_at": issued + 3600,
+        "expires_at": expires,
         "case": case,
         "collection_mode": mode,
-        "scope": {
-            "tool": "internet_search",
-            "queries": ["sample-a"] * 3 if case == "duplicate" else [
-                "sample-a", "sample-b", "sample-c",
-            ],
-            "result": "one match",
-            "exported_io": [] if mode == "privacy" else ["query", "result_summary"],
-            "diagnoser": "builtin common/stuck_loop",
-            "judge": False,
-        },
+        "scope": scope,
         "target": {
             "name": "dra-contrast-" + nonce,
             "version": "v0.6.1",
             "architecture": "arm64",
             "endpoint": "http://127.0.0.1:25174",
             "image": IMAGE,
-            "network": "internal-only",
+            "network": "single internal network",
+            "published_ports": [],
+            "transport": {
+                "listener": "temporary exclusive loopback",
+                "command": "docker exec -i",
+                "runtime": "official image Python standard library",
+                "destination": "127.0.0.1:5174",
+                "extra_containers": 0,
+                "extra_networks": 0,
+            },
             "volume": "dedicated",
-            "account": "temporary",
+            "account": "temporary for comparison only",
         },
-        "cleanup": ["container", "volume", "network", "temporary workspace"],
+        "cleanup": [
+            "close loopback connection and subprocesses", "container", "volume",
+            "network", "temporary workspace", "confirm 127.0.0.1:25174 is available",
+        ],
     }
 
 
@@ -69,9 +72,35 @@ def _digest(request):
     return hashlib.sha256(_canonical(request)).hexdigest()
 
 
+def _comparison(case, mode, nonce, issued):
+    _require(type(case) is str and case in ("duplicate", "progressing"))
+    _require(type(mode) is str and mode in ("privacy", "targeted-tool-io"))
+    _require(type(issued) is int)
+    return _request(case, mode, nonce, issued, issued + 3600, {
+        "tool": "internet_search",
+        "queries": ["sample-a"] * 3 if case == "duplicate" else [
+            "sample-a", "sample-b", "sample-c",
+        ],
+        "result": "one match",
+        "exported_io": [] if mode == "privacy" else ["query", "result_summary"],
+        "diagnoser": "builtin common/stuck_loop",
+        "judge": False,
+    })
+
+
+def health_plan(nonce: str, issued_at: int, expires_at: int) -> dict:
+    """Describe one unauthenticated local GET / without starting any services."""
+    request = _request("health", "none", nonce, issued_at, expires_at, {
+        "method": "GET", "path": "/", "count": 1, "account": False, "keys": False,
+        "login": False, "graph": False, "trace": False, "job": False, "judge": False,
+        "external_requests": False,
+    })
+    return {"request": request, "sha256": _digest(request)}
+
+
 def plan(case: str, mode: str) -> dict:
     """Return a preview only. No approval or execution state is created."""
-    request = _request(case, mode, secrets.token_hex(16), int(time.time()))
+    request = _comparison(case, mode, secrets.token_hex(16), int(time.time()))
     return {"request": request, "sha256": _digest(request)}
 
 
@@ -99,13 +128,25 @@ def _read(directory_fd, nonce, digest):
         request = approval["request"]
         _require(approval["approved"] is True and type(request) is dict)
         issued = request.get("issued_at")
-        _require(type(issued) is int and issued <= int(time.time()) < issued + 3600)
-        expected = _request(request.get("case"), request.get("collection_mode"), nonce, issued)
+        if request.get("case") == "health":
+            expected = health_plan(nonce, issued, request.get("expires_at"))["request"]
+        else:
+            expected = _comparison(request.get("case"), request.get("collection_mode"), nonce, issued)
+        _require(issued <= int(time.time()) < expected["expires_at"])
         # JSON comparison distinguishes booleans, integers and floats.
         _require(_canonical(request) == _canonical(expected) and _digest(expected) == digest)
     except (ValueError, RecursionError):
         raise ValueError("invalid or expired comparison approval") from None
     return expected
+
+
+def _check_revocation(directory_fd, nonce):
+    # A dangling symlink is still a revocation marker.
+    try:
+        os.stat(nonce + ".revoked", dir_fd=directory_fd, follow_symlinks=False)
+    except FileNotFoundError:
+        return
+    raise ValueError("revoked approval")
 
 
 @contextmanager
@@ -118,6 +159,7 @@ def consume(directory: Path, nonce: str, digest: str):
         info = os.fstat(directory_fd)
         _require(info.st_uid == os.getuid() and stat.S_IMODE(info.st_mode) == 0o700)
         fcntl.flock(directory_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        _check_revocation(directory_fd, nonce)
         request = _read(directory_fd, nonce, digest)
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
         spent = os.open(nonce + ".spent", flags, 0o600, dir_fd=directory_fd)
@@ -126,6 +168,8 @@ def consume(directory: Path, nonce: str, digest: str):
             marker.flush()
             os.fsync(spent)
         os.fsync(directory_fd)
+        _check_revocation(directory_fd, nonce)
+        _require(request["issued_at"] <= int(time.time()) < request["expires_at"])
         yield request
     finally:
         os.close(directory_fd)

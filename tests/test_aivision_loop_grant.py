@@ -23,7 +23,10 @@ def directory(tmp_path, monkeypatch):
 
 
 def sample(directory, case="duplicate", mode="privacy"):
-    preview = grants.plan(case, mode)
+    return _approval(directory, grants.plan(case, mode))
+
+
+def _approval(directory, preview):
     request = preview["request"]
     path = directory / (request["nonce"] + ".json")
     path.write_text(json.dumps({"request": request, "approved": True}))
@@ -38,6 +41,7 @@ def sample(directory, case="duplicate", mode="privacy"):
 @pytest.mark.parametrize("mode", ["privacy", "targeted-tool-io"])
 def test_preview_and_consumption(directory, case, queries, mode):
     path, request, args = sample(directory, case, mode)
+    assert request["version"] == 2
     nonce = request["nonce"]
     assert len(nonce) == 32 and int(nonce, 16) > 0
     assert request["case"] == case and request["collection_mode"] == mode
@@ -91,6 +95,7 @@ def test_batch_lock_and_failed_body(directory):
 
 
 @pytest.mark.parametrize("change", [
+    lambda r: r.update(version=1),
     lambda r: r.update(version=True),
     lambda r: r.update(issued_at=1700000000.0),
     lambda r: r.update(issued_at=1700000001, expires_at=1700003601),
@@ -167,3 +172,96 @@ def test_unsafe_files(directory, unsafe, monkeypatch):
         path.rename(path.with_suffix(".other"))
         os.mkfifo(path, 0o600)
     reject(*args)
+
+
+def health(directory):
+    return _approval(directory, grants.health_plan("b" * 32, 1699999999, 1700000001))
+
+
+def test_health_scope_and_transport(directory):
+    path, req, args = health(directory)
+    assert req["version"] == 2
+    assert req["case"] == "health" and req["collection_mode"] == "none"
+    assert req["scope"] == {
+        "method": "GET", "path": "/", "count": 1, "account": False, "keys": False,
+        "login": False, "graph": False, "trace": False, "job": False, "judge": False,
+        "external_requests": False,
+    }
+    assert req["issued_at"] == 1699999999 and req["expires_at"] == 1700000001
+    assert digest(req) == args[2]
+    target = req["target"]
+    assert target["image"] == grants.IMAGE
+    assert target["network"] == "single internal network"
+    assert target["published_ports"] == []
+    assert target["transport"] == {
+        "listener": "temporary exclusive loopback",
+        "command": "docker exec -i",
+        "runtime": "official image Python standard library",
+        "destination": "127.0.0.1:5174",
+        "extra_containers": 0, "extra_networks": 0,
+    }
+    assert req["cleanup"] == [
+        "close loopback connection and subprocesses", "container", "volume",
+        "network", "temporary workspace", "confirm 127.0.0.1:25174 is available",
+    ]
+    _, other, compare = sample(directory)
+    assert other["cleanup"] == req["cleanup"]
+    assert other["target"] == {**target, "name": "dra-contrast-" + other["nonce"]}
+    with grants.consume(*args) as approved:
+        assert approved == req
+        reject(*compare)
+    assert path.with_suffix(".spent").read_text() == args[2]
+    reject(*args)
+
+
+@pytest.mark.parametrize("issued,expires", [
+    (1, 1), (2, 1), (1, 3602), (True, 2), (0, True), (1.0, 2), (0, 2.0), ("1", 2),
+])
+def test_health_strict_integer_window(issued, expires):
+    with pytest.raises(ValueError):
+        grants.health_plan("b" * 32, issued, expires)
+
+
+def test_health_maximum_window_and_nonce():
+    grants.health_plan("b" * 32, 1, 3601)
+    for nonce in ("a" * 31, "A" * 32, "../" + "b" * 32, 123):
+        with pytest.raises(ValueError):
+            grants.health_plan(nonce, 1, 2)
+    with pytest.raises(ValueError):
+        grants.plan("health", "none")
+
+
+@pytest.mark.parametrize("change", [
+    lambda r: r.update(version=1),
+    lambda r: r.update(expires_at=1700000000),
+    lambda r: r.update(issued_at=1700000001, expires_at=1700000002),
+    lambda r: r.update(expires_at=1700003600),
+    lambda r: r.update(collection_mode="privacy"),
+    lambda r: r["scope"].update(login=True),
+    lambda r: r["scope"].update(path="/health"),
+    lambda r: r["scope"].update(count=2),
+    lambda r: r["target"].update(published_ports=[25174]),
+    lambda r: r["target"]["transport"].update(destination="localhost:5174"),
+    lambda r: r["cleanup"].pop(),
+])
+def test_health_cannot_expand(directory, change):
+    path, request, args = health(directory)
+    change(request)
+    path.write_text(json.dumps({"request": request, "approved": True}))
+    reject(directory, args[1], digest(request))
+    assert not path.with_suffix(".spent").exists()
+
+
+@pytest.mark.parametrize("factory", [health, sample])
+@pytest.mark.parametrize("marker", ["regular", "dangling", "directory"])
+def test_revocation_stops_both_paths(directory, factory, marker):
+    path, _, args = factory(directory)
+    revoked = path.with_suffix(".revoked")
+    if marker == "regular":
+        revoked.touch()
+    elif marker == "dangling":
+        revoked.symlink_to(directory / "absent")
+    else:
+        revoked.mkdir()
+    reject(*args)
+    assert not path.with_suffix(".spent").exists()

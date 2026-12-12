@@ -108,6 +108,18 @@ AI Vision 与 `LANGSMITH_TRACING`、`LANGSMITH_TRACING_V2`、`LANGCHAIN_TRACING`
 
 停机先关闭新追踪，再等待业务任务并按原规则释放写锁，最后冻结入队并限时排空。遇到 `partial_trace` 时按运行标识和未确认数量排查收集端，避免从残缺树判断研究结果。ResearchRun 和 EvidenceLedger 仍由应用数据库管理。[本机验证与限制](evidence/ai-vision-research.md)记录了接收端和平台回读的不同范围。
 
+### 核对用量与工具状态
+
+先按[兼容探针](evidence/ai-vision-phase0.md)配置本机 CLI 路径和三项只用于该测试 Space 的环境变量。以下命令逐条限定时间和轨迹过滤条件，用 `trace get` 与 `trace metrics` 交叉检查。
+
+```sh
+python scripts/aivision_metrics.py --aiv "$AIV" --port 15174 "$TRACE_ID"
+```
+
+- 同时看 `coverage.knownUsageCalls`、`billableCalls` 和总用量。`knownTokens` 仅累加已知用量，零可能表示尚无观测。模型费率估算只对有记录的调用有效。Tavily 费用为 `not_observed`。
+- 仅对已知工具的确定输出标记成功。工具抛错或返回以 `[tool_error ` 开头的受支持结果会标记失败。格式未知、截断或达到 64 KiB 的结果保持未知。判别发生在净化前，正文不出站。
+- 在隔离合成项目中按[计价和 Job 验证记录](evidence/ai-vision-research.md#privacy-calibration)选取精确轨迹，使用 `common/total_latency` 和工具计数。隐私轨迹缺少参数，无法判断重试是否恢复。禁止在普通隐私 Job 启用 `common/stuck_loop`。
+
 - 架构决策：[AI Vision Observability And Diagnostics Boundaries](decisions/ai-vision-observability-boundaries.md)（Accepted · Rev 8）
 - 设计规格：[DRA x Ant AI Vision Observability And Diagnostics Integration](superpowers/specs/2026-12-08-ai-vision-observability-integration-design.md)（Approved · Rev 8）
 - 实施计划：[Implementation Plan: DRA x Ant AI Vision Observability Integration](superpowers/plans/2026-12-08-ai-vision-observability-integration-plan.md)（Approved SDD Plan · Rev 8）

@@ -72,3 +72,108 @@ generation showed `ERROR`, `stream_cancelled=true`, `stream_complete=false`
 and missing cost. The body canaries and SDK cost/error placeholders were
 absent. Phase 1 left non-exception tool outcomes unset pending calibration.
 Raw receipts stay in ignored local storage.
+
+## Privacy calibration
+
+The [six-rule snapshot](ai-vision-local-rates.json) applies only to the
+isolated weekend experiment from 2026-12-12 00:00 UTC up to 2026-12-14
+00:00 UTC. v0.6.1 stores the start timestamp on each Space rule.
+`validBefore` is the evidence boundary, not an automatic platform expiry.
+Keep this Space isolated. Never reuse these rates for a different time,
+region or billing route without checking the provider.
+
+1. Verify the model, region, schedule and currency against
+   [DeepSeek pricing](https://api-docs.deepseek.com/quick_start/pricing/)
+   and [Qwen Max pricing](https://www.alibabacloud.com/help/en/model-studio/qwen-max).
+   The snapshot uses off-peak DeepSeek rates and the Beijing Qwen example
+   with the OpenAI-compatible transport label. Prices are USD per million
+   tokens. Exclude free credits, discounts and search charges.
+2. In the dedicated Space's model pricing settings, create the six rules
+   with the common `effectiveFrom`. Check that the catalog Flash candidate
+   agrees with the manual input, cached input, output and reasoning prices
+   before selecting it for alias and reference rows. Verify the saved rule
+   version, effective timestamp, kind and rates. Only the Flash manual row
+   was exercised by the measured model calls. The [retired chat and reasoner
+   names](https://api-docs.deepseek.com/news/news260424/) are illustrative
+   references. No Pro or Qwen inference was run. The application
+   [route](../../agent/model_routing.py) remains unchanged.
+3. Use the [read-only CLI check](../../scripts/aivision_metrics.py) for
+   individual trace IDs. Require a complete, one-trace result. For
+   historical revaluation, check each generation's `pricingVersion`,
+   `pricingSource` and `pricingEffectiveFrom` as well as the aggregate.
+   `aggregate_unique_calls` identifies aggregation, not the rate source.
+
+The two [earlier public trials](ai-vision-phase0.md) were queried again,
+without any new model calls. The source changed from the bundled catalog
+to the timestamped manual rule. Both estimates stayed the same. Recomputing
+every generation with exact decimal values gave the following results.
+The input total already includes cached tokens. Charge the cache-hit rate
+only on that subset and the regular input rate on the remainder.
+
+| Saved trial | Known usage / billable | Total tokens | Cached input | Estimated USD |
+| --- | ---: | ---: | ---: | ---: |
+| SQLite | 9 / 9 | 65,197 | 50,176 | 0.003852678 |
+| asyncio | 6 / 6 | 39,334 | 31,744 | 0.002559882 |
+
+These are diagnostic estimates. No invoice reconciliation was attempted.
+Tavily cost remains `not_observed`. Earlier unset tool statuses remain
+unknown because historical traces omit the original output.
+
+### Synthetic tool controls
+
+The new cohort used the same offline graph. The known search response
+quoted the tool error marker inside an ordinary result. The failure case
+returned a leading error marker inside a successful ToolMessage. An
+unrecognized object tested the unknown case. The collector observed no
+tool content. For each case `aiv query trace metrics` agreed with the
+native trace detail.
+
+| Control | Known usage / billable | Tokens | Estimated USD | Successful / failed / unknown tools |
+| --- | ---: | ---: | ---: | ---: |
+| Normal and delayed, each | 5 / 5 | 25 | 0.00000825 | 2 / 0 / 1 |
+| Leading tool error | 5 / 5 | 25 | 0.00000825 | 1 / 1 / 1 |
+| Unrecognized result | 5 / 5 | 25 | 0.00000825 | 1 / 0 / 2 |
+| Cancelled | 0 / 1 | null | null | 0 / 0 / 0 |
+| Reported zero | 5 / 5 | 0 | 0 | 2 / 0 / 1 |
+
+The delegation wrapper `task` had an unrecognized result. Inspect the
+child `internet_search` status to distinguish a failed search from a
+missing outcome. In the cancellation and zero controls, the native known
+token subtotal was zero in both cases. Only the latter reported usage.
+
+### AgentLens Jobs
+
+Use only an isolated v0.6.1 instance with an operator-approved selection
+of synthetic privacy traces. For each trace, make an ignored JSON receipt
+with its logged `trace_id`, `run_id` and `segment_id`. Use the trusted
+[v0.6.1 AIO helper](https://github.com/antgroup/ai-vision/blob/faf1080e3780296879a42aba827121f3ce2c717d/deploy/all-in-one/sample_trace.py)
+from the verified source checkout. Point `AIO_HELPERS` at its directory.
+Supply `LOCAL_CONFIG` as the path to a private, mode-0600 temporary JSON
+file containing the isolated test account's `email`, `password`, `space`
+and `project`. Remove temporary credentials after the experiment.
+
+```sh
+PYTHONPATH="$AIO_HELPERS" python scripts/aivision_privacy_job.py \
+  --port 15174 --config "$LOCAL_CONFIG" --rule total_latency "$NORMAL" "$SLOW"
+PYTHONPATH="$AIO_HELPERS" python scripts/aivision_privacy_job.py \
+  --port 15174 --config "$LOCAL_CONFIG" --rule tool_success "$NORMAL" "$ERROR_CASE"
+```
+
+The [runner](../../scripts/aivision_privacy_job.py) selects a built-in rule
+and exact trace IDs. It uses a stable request ID to reconcile repeat
+submissions. Add `--verify-task "$TASK_UUID"` with the same selection to
+read back an existing task without submitting a Job. The runner checks
+the Job, task and persisted records separately.
+Record visibility can lag task completion. Keep receipts and CLI output
+in ignored storage. The two allowed rules do not require a model connection.
+
+On v0.6.1, both Jobs succeeded with zero reserved Judge slots.
+`common/total_latency` produced six records. The normal and delayed roots
+measured 182 and 1,003 ms respectively. All six received a good latency
+verdict, including the cancelled trace. Check execution status separately.
+`common/tool_success` returned five records with **8 successes, 1 failure
+and 6 unknown outcomes** across 15 calls. The failure finding pointed to
+the exact failing search span. The tool-free cancellation stayed in the
+native summary only. Recovery remains unknown because omitted arguments
+cannot establish whether a later success corresponds to the same call.
+`common/stuck_loop` is excluded from this privacy profile.

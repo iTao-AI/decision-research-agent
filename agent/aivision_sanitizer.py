@@ -23,6 +23,7 @@ from opentelemetry.trace import SpanContext, Status, StatusCode
 
 from agent.model_routing import DEEPSEEK_FLASH_MODEL
 from agent.profile_registry import GENERIC_FAMILY_PROFILE_IDS, GENERIC_POLICY, TALENT_PROFILE
+from agent.source_url_policy import MAX_SEARCH_RESULTS, is_publishable_source_url
 
 _LOG = logging.getLogger(__name__)
 _OBS = "langfuse.observation."
@@ -135,6 +136,88 @@ def _generation(raw: Mapping, attrs: dict) -> str:
     return "chat." + model if model else "unknown_span"
 
 
+_TOOL_MESSAGE_KEYS = {
+    "type", "name", "content", "tool_call_id", "status", "id",
+    "additional_kwargs", "response_metadata", "artifact",
+}
+_TOOL_OUTPUT_LIMIT = 64 * 1024
+_SEARCH_TEXT_KEYS = {"title", "content", "raw_content", "published_date", "favicon"}
+
+
+def _unique_object(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("ambiguous tool result")
+    return obj
+
+
+def _search_results(text: str) -> bool:
+    # internet_search returns the filtered response dict. A ToolCall stringifies
+    # it exactly once inside ToolMessage.content. Never interpret row text.
+    data = json.loads(text, object_pairs_hook=_unique_object)
+    if type(data) is not dict or data.keys() != {"results"}:
+        return False
+    rows = data["results"]
+    if type(rows) is not list or len(rows) > MAX_SEARCH_RESULTS:
+        return False
+    for row in rows:
+        if type(row) is not dict or not is_publishable_source_url(row.get("url")):
+            return False
+        if not row.keys() <= _SEARCH_TEXT_KEYS | {"url", "score"}:
+            return False
+        if any(row.get(k) is not None and type(row[k]) is not str for k in _SEARCH_TEXT_KEYS):
+            return False
+        if "score" in row and (type(row["score"]) not in (float, int) or not 0 <= row["score"] <= 1):
+            return False
+    return True
+
+
+def _tool_outcome(name: str, output: object) -> StatusCode:
+    """Return only a closed status. Never copy any part of the inspected result."""
+    # The provider also caps span attributes at 65536 characters. Equality
+    # may mean truncation. Bound the allocation before checking UTF-8 bytes.
+    if name not in _TOOLS or type(output) is not str or len(output) >= _TOOL_OUTPUT_LIMIT:
+        return StatusCode.UNSET
+    try:
+        if len(output.encode("utf-8")) >= _TOOL_OUTPUT_LIMIT:
+            return StatusCode.UNSET
+        text = output
+        if output.lstrip().startswith("{"):
+            message = json.loads(output, object_pairs_hook=_unique_object)
+            if (message.keys() != _TOOL_MESSAGE_KEYS or message["type"] != "tool"
+                    or message["name"] != name or message["status"] not in ("success", "error")
+                    or type(message["tool_call_id"]) is not str or not message["tool_call_id"].strip()
+                    or message["id"] is not None or message["artifact"] is not None
+                    or message["additional_kwargs"] != {} or message["response_metadata"] != {}):
+                return StatusCode.UNSET
+            text = message["content"]
+            if type(text) is not str or len(text.encode("utf-8")) >= _TOOL_OUTPUT_LIMIT:
+                return StatusCode.UNSET
+            if message["status"] == "error" and text.strip():
+                return StatusCode.ERROR
+            if name == "internet_search" and text.lstrip().startswith("{"):
+                return StatusCode.OK if _search_results(text) else StatusCode.UNSET
+        if text.startswith("[tool_error "):
+            return StatusCode.ERROR
+        # DeepAgents task can return a plain rejection with status=success.
+        # File tools also have textual refusals. Only recognize the pinned
+        # write acknowledgement; leave other framework envelopes unknown.
+        if name in GENERIC_POLICY.allowed_tools:
+            if name == "write_file" and re.fullmatch(r"Updated file /workspace/[^\r\n]+", text):
+                return StatusCode.OK
+            return StatusCode.UNSET
+        # The SDK serializes other object types as JSON. Fail closed on
+        # containers, quoted strings, truncated structures and scalar values.
+        plain = text.strip()
+        if (not plain or plain[0] in '{"[]}\ufeff'
+                or plain in {"true", "false", "null", "NaN", "Infinity", "-Infinity"}
+                or re.fullmatch(r"[-+0-9.eE]+", plain)):
+            return StatusCode.UNSET
+        return StatusCode.OK
+    except (ValueError, RecursionError):
+        return StatusCode.UNSET
+
+
 def _context(ctx: SpanContext) -> SpanContext:
     if type(ctx.trace_id) is not int or type(ctx.span_id) is not int or not ctx.is_valid:
         raise ValueError("invalid context")
@@ -192,7 +275,14 @@ def _project(span: ReadableSpan, raw: Mapping, run_id: str) -> ReadableSpan:
             attrs[_OBS + "metadata.stream_cancelled"] = "true"
             attrs[_OBS + "metadata.stream_complete"] = "false"
         status = Status(StatusCode.ERROR, "stream_cancelled" if cancelled else "execution_error")
-    elif kind != "tool" and span.status.status_code == StatusCode.OK:
+    elif kind == "tool":
+        outcome = _tool_outcome(name, raw.get(_OBS + "output"))
+        if outcome == StatusCode.ERROR:
+            attrs[_OBS + "level"] = "ERROR"
+            status = Status(StatusCode.ERROR, "tool_error")
+        else:
+            status = Status(outcome)
+    elif span.status.status_code == StatusCode.OK:
         status = Status(StatusCode.OK)
     return ReadableSpan(
         name, context=ctx, parent=parent, resource=_RESOURCE, instrumentation_scope=_SCOPE,

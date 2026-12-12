@@ -127,7 +127,7 @@ def test_only_fixed_http_envelope_and_parser_fields_reach_receiver(monkeypatch, 
                 OBS + "level": "DEFAULT", OBS + "usage_details": '{"input":0,"output":0,"total":0}',
             }),
             span("internet_search", span_id=3, parent=context(1), kind="tool",
-                 status=Status(StatusCode.OK)),
+                 attrs={OBS + "output": '{"content":"CANARY_UNKNOWN"}'}, status=Status(StatusCode.OK)),
             span("CANARY_CHILD", span_id=4, parent=context(3),
                  status=Status(StatusCode.ERROR, "CANARY_EXCEPTION")),
         ]
@@ -516,3 +516,190 @@ def test_admission_cap_counts_ended_spans_only_and_releases_after_failure(caplog
             output.shutdown()
         assert len(hits) == 1 and output.dropped_count == 2050
         assert f"run_id={RUN} count=2048" in caplog.text
+
+
+_TOOL_ERROR = "[tool_error code=timeout error_type=TimeoutError] CANARY_PRIVATE"
+_SEARCH_TEXT = "CANARY_SEARCH body quotes [tool_error code=timeout]"
+_RESULTS = {"results": [{"url": "https://example.com/CANARY", "content": _TOOL_ERROR,
+                         "title": "CANARY_TITLE", "score": 0.75, "raw_content": None}]}
+
+
+def wrapped(content, **extra):
+    return json.dumps({
+        "content": content, "additional_kwargs": {}, "response_metadata": {},
+        "type": "tool", "name": "internet_search", "id": None,
+        "tool_call_id": "CANARY_CALL", "artifact": None, "status": "success", **extra,
+    })
+
+
+@pytest.mark.parametrize(("name", "output", "expected"), [
+    ("internet_search", _TOOL_ERROR, StatusCode.ERROR),
+    ("internet_search", wrapped(_TOOL_ERROR), StatusCode.ERROR),
+    ("internet_search", _SEARCH_TEXT, StatusCode.OK),
+    ("internet_search", wrapped(_SEARCH_TEXT), StatusCode.OK),
+    ("get_assistant_list", _TOOL_ERROR, StatusCode.ERROR),
+    ("task", "We cannot invoke subagent missing because it does not exist", StatusCode.UNSET),
+    ("task", wrapped("We cannot invoke subagent missing", name="task"), StatusCode.UNSET),
+    ("task", wrapped(_TOOL_ERROR, name="task"), StatusCode.ERROR),
+    ("write_file", "Error: permission denied", StatusCode.UNSET),
+    ("write_file", wrapped("Error: denied", name="write_file", status="error"), StatusCode.ERROR),
+    ("write_file", wrapped("Updated file /workspace/research-report.md", name="write_file"), StatusCode.OK),
+    ("write_file", wrapped("Unexpected reply", name="write_file"), StatusCode.UNSET),
+    ("glob", "Error: glob timed out", StatusCode.UNSET),
+    ("read_file", wrapped("Error: permission denied", name="read_file"), StatusCode.UNSET),
+    ("execute_sql_query", wrapped("CANARY_CSV", name="execute_sql_query"), StatusCode.OK),
+    pytest.param("internet_search", "x" * 65535, StatusCode.OK, id="below-size-limit"),
+    ("internet_search", wrapped(json.dumps(_RESULTS)), StatusCode.OK),
+    ("internet_search", wrapped('{"results":[]}'), StatusCode.OK),
+])
+def test_closed_tool_result_shapes(name, output, expected):
+    from agent.aivision_sanitizer import _tool_outcome
+
+    assert _tool_outcome(name, output) == expected
+
+
+_UNRECOGNIZED = [
+    None, True, 42, {}, [], "", "\n ", "null", "true", "3.4", "NaN",
+    " " + _TOOL_ERROR, "[tool_error]", _TOOL_ERROR + "x" * 65536,
+    "x" * 65536, "汉" * 22000, "\ud800", " {bad", "   [", '"unterminated',
+    json.dumps(_TOOL_ERROR), json.dumps([{"type": "text", "text": _TOOL_ERROR}]),
+    json.dumps({"content": _TOOL_ERROR, "status": "success"}),
+    json.dumps({"message": json.loads(wrapped(_TOOL_ERROR))}),
+    json.dumps(_RESULTS), wrapped('{"results": [null]}'), wrapped('{"results": [0]}'),
+    wrapped('{"results": [true]}'), wrapped('{"results": ["CANARY"]}'),
+    wrapped('{"results": {}, "status": "success"}'), wrapped('{"results": [], "extra": []}'),
+    wrapped('{"results": [{"url":"http://localhost/"}]}'), wrapped('{"results": [{}]}'),
+    wrapped('{"results": [{"url":"https://example.com","content":[{"text":"CANARY"}]}]}'),
+    wrapped('{"results": [{"url":"https://example.com","score":NaN}]}'),
+    wrapped('{"results": [{"url":"https://example.com","score":1e999}]}'),
+    wrapped('{"results": [{"url":"https://example.com","score":false}]}'),
+    wrapped('{"results": [{"url":"https://example.com","nested":{"content":"CANARY"}}]}'),
+    wrapped('{"results":[],"results":[]}'), wrapped('{"results":['),
+    wrapped(json.dumps({"results": [{"url": "https://example.com"}] * 101})),
+    wrapped("ok")[:-1], wrapped("ok") + " trailing", wrapped("ok", status=None),
+    wrapped("ok", status="unknown"), wrapped("ok", type="ai"), wrapped("ok", name="task"),
+    wrapped("ok", tool_call_id=""), wrapped("ok", tool_call_id=42), wrapped("ok", id=True),
+    wrapped("ok", artifact={"content": _TOOL_ERROR}), wrapped("ok", unknown="CANARY"),
+    wrapped("ok", additional_kwargs={"nested": "CANARY"}), wrapped("ok", response_metadata=[]),
+    wrapped([]), wrapped(None), wrapped({"content": _TOOL_ERROR}), wrapped(""), wrapped("  "),
+    wrapped([{"type": "text", "text": _TOOL_ERROR}]), wrapped(wrapped(_TOOL_ERROR)),
+    wrapped("ok").replace("{", '{"content":"CANARY",', 1),
+    wrapped("ok").replace("{", '{"st\\u0061tus":"error",', 1),
+    wrapped("ok", response_metadata={"key": "value"}).replace('"key":', '"key":"CANARY","key":'),
+    '{"content":' + "[" * 1600 + "]" * 1600 + "}",
+]
+
+
+@pytest.mark.parametrize("output", _UNRECOGNIZED, ids=[f"shape-{n}" for n in range(len(_UNRECOGNIZED))])
+def test_unrecognized_tool_result_does_not_count_as_success_or_failure(output):
+    from agent.aivision_sanitizer import _tool_outcome
+
+    assert _tool_outcome("internet_search", output) == StatusCode.UNSET
+
+
+def test_unknown_and_exception_tool_results_on_the_wire(caplog):
+    batch = [span()]
+    for raw in _UNRECOGNIZED:
+        batch.append(span("internet_search", span_id=len(batch) + 1, parent=context(1), kind="tool",
+                          attrs={OBS + "output": raw}, status=Status(StatusCode.OK)))
+    for name in ("CANARY_UNKNOWN", "network_search"):
+        batch.append(span(name, span_id=len(batch) + 1, parent=context(1), kind="tool",
+                          attrs={OBS + "output": _TOOL_ERROR}, status=Status(StatusCode.OK)))
+    batch.extend([
+        span("internet_search", span_id=301, parent=context(1), kind="tool",
+             attrs={OBS + "output": "CANARY_GOOD"}, status=Status(StatusCode.ERROR, "CANARY_EXCEPTION")),
+        span("internet_search", span_id=302, parent=context(1), kind="tool",
+             attrs={OBS + "output": wrapped("CANARY_GOOD"), OBS + "level": "ERROR"}),
+    ])
+    with receiver() as (url, hits):
+        output = exporter(url)
+        try:
+            assert output.export(batch) == SpanExportResult.SUCCESS
+        finally:
+            output.shutdown()
+        received = decode(hits[0]).scope_spans[0].spans
+        assert len(received) == len(batch) and output.dropped_count == 0
+        for s in received[1:-2]:
+            assert s.status.code == StatusCode.UNSET.value and not s.status.message
+            assert OBS + "output" not in attributes(s) and OBS + "level" not in attributes(s)
+        for s in received[-2:]:
+            assert s.status.code == StatusCode.ERROR.value and s.status.message == "execution_error"
+            assert attributes(s)[OBS + "level"] == "ERROR"
+        assert "CANARY" not in caplog.text
+
+
+def test_real_sdk_direct_and_tool_call_shapes_on_the_wire(monkeypatch):
+    from langchain_core.messages import ToolMessage
+    from langfuse import Langfuse, propagate_attributes
+    from langfuse._client.resource_manager import LangfuseResourceManager
+    from opentelemetry import context as otel_context
+    from opentelemetry.sdk.trace import SpanLimits, TracerProvider
+
+    from agent._aivision_callback import ResearchCallback
+    from tools import tavily_tools
+
+    monkeypatch.setenv("LANGFUSE_MEDIA_UPLOAD_ENABLED", "false")
+    responses = {"valid": _RESULTS, "invalid": {"results": [None]}, "huge": _TOOL_ERROR + "x" * 65536}
+
+    def offline_search(query, **kwargs):
+        if query == "exception":
+            raise RuntimeError("CANARY_EXCEPTION")
+        return responses.get(query, query)
+
+    monkeypatch.setattr(tavily_tools, "search_with_dedup", offline_search)
+    with receiver() as (url, hits):
+        output = exporter(url)
+        provider = TracerProvider(shutdown_on_exit=False, span_limits=SpanLimits(max_span_attribute_length=65536))
+        key = "test-privacy-tool-results"
+        client = Langfuse(
+            public_key=key, secret_key="test-secret", base_url=url, tracer_provider=provider,
+            span_exporter=output, should_export_span=output.admit, flush_at=16,
+        )
+        token = otel_context.attach(otel_context.Context())
+        try:
+            with propagate_attributes(metadata={
+                "run_id": RUN, "segment_id": RUN + "_seg_000",
+                "profile_id": "generic", "collection_mode": "privacy",
+            }), client.start_as_current_observation(name=ROOT):
+                for text in (_TOOL_ERROR, _SEARCH_TEXT, "valid", "invalid", "huge"):
+                    for use_message in (False, True):
+                        arg = {"query": text}
+                        if use_message:
+                            arg = {"type": "tool_call", "name": "internet_search", "id": "CANARY_CALL", "args": arg}
+                        result = tavily_tools.internet_search.invoke(
+                            arg, config={"callbacks": [ResearchCallback(public_key=key)]},
+                        )
+                        if use_message:
+                            assert isinstance(result, ToolMessage)
+                            if isinstance(responses.get(text), dict):
+                                assert json.loads(result.content) == responses[text]
+                            else:
+                                assert result.content == responses.get(text, text)
+                            assert result.status == "success"
+                        else:
+                            assert result == responses.get(text, text)
+                with pytest.raises(RuntimeError, match="CANARY_EXCEPTION"):
+                    tavily_tools.internet_search.invoke(
+                        {"query": "exception"}, config={"callbacks": [ResearchCallback(public_key=key)]},
+                    )
+        finally:
+            otel_context.detach(token)
+            client.shutdown()
+            provider.shutdown()
+            output.finish()
+            LangfuseResourceManager._instances.pop(key, None)
+        assert output.dropped_count == 0
+        tools = [s for hit in hits for s in decode(hit).scope_spans[0].spans if s.parent_span_id]
+        expected = [StatusCode.ERROR, StatusCode.ERROR, StatusCode.OK, StatusCode.OK,
+                    StatusCode.UNSET, StatusCode.OK, StatusCode.UNSET, StatusCode.UNSET,
+                    StatusCode.UNSET, StatusCode.UNSET, StatusCode.ERROR]
+        assert [s.status.code for s in tools] == [code.value for code in expected]
+        for index, item in enumerate(tools):
+            fields = attributes(item)
+            assert item.name == "internet_search" and fields[OBS + "type"] == "tool"
+            assert not fields.keys() & {OBS + "output", OBS + "input", OBS + "status_message"}
+            if item.status.code == StatusCode.ERROR.value:
+                assert item.status.message == ("execution_error" if index == len(tools) - 1 else "tool_error")
+                assert fields[OBS + "level"] == "ERROR"
+            else:
+                assert not item.status.message and fields.get(OBS + "level") != "ERROR"

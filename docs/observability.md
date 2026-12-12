@@ -120,6 +120,36 @@ python scripts/aivision_metrics.py --aiv "$AIV" --port 15174 "$TRACE_ID"
 - 仅对已知工具的确定输出标记成功。工具抛错或返回以 `[tool_error ` 开头的受支持结果会标记失败。格式未知、截断或达到 64 KiB 的结果保持未知。判别发生在净化前，正文不出站。
 - 在隔离合成项目中按[计价和 Job 验证记录](evidence/ai-vision-research.md#privacy-calibration)选取精确轨迹，使用 `common/total_latency` 和工具计数。隐私轨迹缺少参数，无法判断重试是否恢复。禁止在普通隐私 Job 启用 `common/stuck_loop`。
 
+### 一次性重复搜索对照
+
+[隔离脚本](../scripts/aivision_loop.py)只用于 Rev 8 的 Track 2B-1。它没有服务配置项，也不接收真实研究请求。每次预览只描述一个合成用例和一种模式。以下命令仅输出请求和摘要，无需 SDK 或 Docker。
+
+```sh
+python -IB scripts/aivision_loop.py plan duplicate privacy
+python -IB scripts/aivision_loop.py plan duplicate targeted-tool-io
+python -IB scripts/aivision_loop.py plan progressing privacy
+python -IB scripts/aivision_loop.py plan progressing targeted-tool-io
+```
+
+两组都用本地模型驱动 `build_generic_harness(public_only=True)`。一次委派产生三次串行 `internet_search`，返回值固定为 `one match`。重复组查三次 `sample-a`，变化组依次查 `sample-a`、`sample-b`、`sample-c`。变化组只证明参数改变。模型、检索和 Judge 均无外部调用。
+
+在这个独立实验中，`privacy` 是省略 IO 的负对照。只有 `targeted-tool-io` 在这三个已核对的 span 上增加 `query` 和固定结果摘要。委派描述、提示词、模型输出和完整工具消息均不出站。先核对原生存储和投影，再仅对本次轨迹执行 `common/stuck_loop`，检查持久化记录、重复计数、定位顺序和 Judge 预留数。
+
+#### 逐次批准与清理
+
+1. 使用专用的本机 ARM64 Docker Desktop、空闲的 `127.0.0.1:25174`、[可选依赖环境](evidence/ai-vision-research.md#reproduce-the-local-checks)和[已核实的 v0.6.1 发布资产](evidence/ai-vision-phase0.md)。将上游固定提交的 [sample_trace.py](https://github.com/antgroup/ai-vision/blob/faf1080e3780296879a42aba827121f3ce2c717d/deploy/all-in-one/sample_trace.py) 放在忽略目录 `output/aiv0/.upstream/deploy/all-in-one/`。脚本锁定该文件的 SHA-256、本机镜像描述符、Unix socket 和回环地址。不会下载或替换镜像。
+2. 由有权批准的操作者逐条核对预览的范围、目标、清理方式、有效期和 SHA-256。每次明确同意后，才在本机专用 `output/aiv2b/` 目录（0700）保存 `<nonce>.json`（0600）。文件仅有两个字段，`request` 是预览中的完整同名对象，`approved` 为布尔值 `true`。这是本地审批记录，摘要只校验范围一致性，不能证明审批人身份。勿把预览本身当作批准。
+3. 在仓库根目录，用已获批的 nonce 和摘要执行一次。启动前消耗授权，一小时后失效。目录锁覆盖整个生命周期，不允许并发。失败、超时或调整范围都需要重新预览和批准。
+
+```sh
+env -i PYTHON_DOTENV_DISABLED=1 .venv/bin/python -IB scripts/aivision_loop.py run "$NONCE" "$SHA256"
+```
+
+4. 每次新建内部网络、独立数据卷和容器，使用临时账号、个人 Space 和空项目。核对挂载与端口并要求至少 2 GiB 可用空间。每次只发送一个不超过 1 MiB 的未压缩 protobuf 批次。完成后按归属清理容器、含轨迹与诊断记录的卷、网络和临时工作区。确认清理后才保存 `<nonce>.receipt.json`，其中含 ID、判断、容量与清理记录，不含账户和正文。保留 `.spent` 防重放。
+5. 如果进程被强行终止或清理未确认，停止后续实验。检查名称 `dra-contrast-<nonce>` 和标签 `io.dra.loop-contrast=<nonce>` 的三类资源以及该次临时工作区。仅在核实归属和清理权限后处理残留，确认无残留再申请下一次。禁止清理已有的其他实例或使用全局清理命令。
+
+参见[对照的证据边界](evidence/ai-vision-research.md#isolated-search-contrast)。常驻 IO 模式需要独立 ADR。
+
 - 架构决策：[AI Vision Observability And Diagnostics Boundaries](decisions/ai-vision-observability-boundaries.md)（Accepted · Rev 8）
 - 设计规格：[DRA x Ant AI Vision Observability And Diagnostics Integration](superpowers/specs/2026-12-08-ai-vision-observability-integration-design.md)（Approved · Rev 8）
 - 实施计划：[Implementation Plan: DRA x Ant AI Vision Observability Integration](superpowers/plans/2026-12-08-ai-vision-observability-integration-plan.md)（Approved SDD Plan · Rev 8）

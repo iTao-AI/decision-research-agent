@@ -188,7 +188,6 @@ def run(client, space, agent, executor, receipts, *, verify_task=None):
     UUID(agent)
     params = {"agent_uuid": agent}
     base = f"/spaces/{space}"
-    path = base + "/diagnose/"
     traces = {_id(r["trace_id"]): r for r in receipts}
     require(len(traces) == len(receipts), "duplicate trace ID")
     native = {}
@@ -201,8 +200,18 @@ def run(client, space, agent, executor, receipts, *, verify_task=None):
     selected = sorted(t for t, n in native.items() if executor == "total_latency"
                       or n["native_counts"]["success"] or n["native_counts"]["failure"])
     require(selected, "no applicable traces for this rule")
+    job, rows = _selected_records(client, space, agent, executor, selected,
+                                  namespace="dra/privacy/v1", verify_task=verify_task)
+    return dict(**job, records=[_record(rows[t], executor, native[t]) for t in selected],
+                native_only=[n for t, n in native.items() if t not in selected])
+
+
+def _selected_records(client, space, agent, executor, selected, *, namespace, verify_task=None):
+    """Match a fixed selection to its managed Job. Callers project rule-specific evidence."""
+    path = f"/spaces/{space}/diagnose/"
+    params = {"agent_uuid": agent}
     rule = _rule(client.api(path + "runs/options", params=params), executor)
-    identity = "/".join(["dra/privacy/v1", space, agent, executor, rule, *selected])
+    identity = "/".join([namespace, space, agent, executor, rule, *selected])
     request_id = str(uuid5(NAMESPACE_URL, identity))
     deadline = time.monotonic() + 120
     if verify_task is None:
@@ -228,6 +237,7 @@ def run(client, space, agent, executor, receipts, *, verify_task=None):
             and definition["version"] == "3.0.0" and definition["score_role"] == "signal"
             and definition["digest"], "unexpected frozen rule")
     require(state["judge_request_summary_state"] == "available"
+            and type(state["judge_request_summary"]["reserved_slots"]) is int
             and state["judge_request_summary"]["reserved_slots"] == 0, "unexpected Judge usage")
     source = state["stats"]["source"]
     require(state["stats"]["source_complete"] is True and source["total"] == len(selected)
@@ -252,11 +262,9 @@ def run(client, space, agent, executor, receipts, *, verify_task=None):
                 and row["uuid"] == rid and row["job_uuid"] == job and row["task_uuid"] == task
                 and row["diagnoser_uuid"] == rule and tid in selected and tid not in records,
                 "unexpected record scope")
-        records[tid] = _record(row, executor, native[tid])
+        records[tid] = row
     return dict(rule="common/" + executor, request_id=request_id, diagnoser_uuid=rule,
-                job_uuid=job, task_uuid=task, task_status=state["status"], judge_reserved_slots=0,
-                records=[records[t] for t in selected],
-                native_only=[n for t, n in native.items() if t not in selected])
+                job_uuid=job, task_uuid=task, task_status=state["status"], judge_reserved_slots=0), records
 
 
 def _read_config(path):

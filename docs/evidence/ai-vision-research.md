@@ -177,3 +177,27 @@ the exact failing search span. The tool-free cancellation stayed in the
 native summary only. Recovery remains unknown because omitted arguments
 cannot establish whether a later success corresponds to the same call.
 `common/stuck_loop` is excluded from this privacy profile.
+
+## Isolated search contrast
+
+The [one-shot runner](../../scripts/aivision_loop.py) implements the
+[operator procedure](../observability.md#一次性重复搜索对照) outside the
+Research server. The verified local ARM64 Docker Desktop image descriptor
+is bound to the release config by v0.6.1's `verified_image` helper.
+The original privacy instance and its volume are excluded.
+
+Run `python -m pytest -q tests/test_aivision_loop*.py` in the optional
+environment. Offline tests cover the real public graph with a local model,
+the approval and replay checks, closed search values in encoded protobuf,
+both native attribute layers, exact diagnostic findings and cleanup
+failures. Simulated lifecycle transcripts and rule records provide no
+evidence of a platform verdict or successful live cleanup.
+
+Compare the same three searches with omitted IO and with the two allowed
+fields. Inspect the three exact span IDs for any bad verdict. A change
+from bad to good on varied arguments can prevent an unnecessary retry
+investigation only if the duplicate control still points to all three
+searches. Argument changes alone do not establish research progress.
+Without separate, authorized platform receipts and verified deletion,
+the effect on triage remains unmeasured. No change to the ordinary
+privacy Job profile or broader IO collection is authorized.

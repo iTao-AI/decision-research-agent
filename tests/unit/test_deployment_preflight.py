@@ -44,7 +44,7 @@ def test_verified_constraints_are_used_by_docker_and_ci():
     assert "pip install --no-deps -r constraints.txt" in ci
 
 
-def test_dependency_compatibility_gate_runs_in_image_and_both_ci_lanes():
+def test_dependency_compatibility_gate_runs_in_image_and_python_ci_lanes():
     constraints = (PROJECT_ROOT / "constraints.txt").read_text(encoding="utf-8")
     dockerfile = (PROJECT_ROOT / "Dockerfile.backend").read_text(encoding="utf-8")
     ci = (PROJECT_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
@@ -58,7 +58,10 @@ def test_dependency_compatibility_gate_runs_in_image_and_both_ci_lanes():
     assert dockerfile.index(checker_copy) < dockerfile.index(dependency_install)
     assert dockerfile.index(dependency_install) < dockerfile.index(checker_run)
     assert dockerfile.index(checker_run) < dockerfile.index(selective_scripts_copy)
-    assert ci.count(checker_run) == 2
+    jobs = yaml.safe_load(ci)["jobs"]
+    for lane in ("backend", "container", "observability"):
+        commands = "\n".join(step.get("run", "") for step in jobs[lane]["steps"])
+        assert commands.index(dependency_install) < commands.index(checker_run)
     assert ci.count("import greenlet, sqlalchemy, langchain_community, langchain_classic") == 2
 
 

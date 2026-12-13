@@ -21,8 +21,19 @@ AGENT_FRAMEWORKS = ("langchain", "langgraph", "deepagents", "langsmith")
 BACKEND_ROOTS = (ROOT / "api", ROOT / "backend")
 
 
+_DRA_ARCHIVES = {
+    "README.md": "docs/reference/runtime-and-verification.md",
+    "README_CN.md": "docs/reference/runtime-and-verification-cn.md",
+}
+
+
 def _read(path: Path) -> str:
-    return path.read_text(encoding="utf-8")
+    text = path.read_text(encoding="utf-8")
+    if path.parent == ROOT and path.name in _DRA_ARCHIVES:
+        arch = _DRA_ARCHIVES[path.name]
+        assert arch in text
+        text = text + "\n" + (ROOT / arch).read_text(encoding="utf-8")
+    return text
 
 
 def _public_contract() -> str:

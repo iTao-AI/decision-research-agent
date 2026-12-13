@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from agent.aivision_config import public_tracing_conflict
 from agent.model_routing import DISABLED_MODEL_SETTINGS, ModelRoute, resolve_model_route
 from agent.source_url_policy import is_publishable_source_url
 
@@ -19,11 +20,6 @@ _UNSUPPORTED_SETTINGS = {
     "DECISION_RESEARCH_AGENT_ENABLE_BENCHMARK_FIXTURES",
     "DECISION_RESEARCH_AGENT_ENABLE_DURABLE_HITL",
     "DECISION_RESEARCH_AGENT_ENABLE_EVIDENCE_VERIFICATION",
-    "LANGCHAIN_TRACING",
-    "LANGCHAIN_TRACING_V2",
-    "LANGSMITH_TRACING",
-    "LANGSMITH_TRACING_V2",
-    "LANGSMITH_OTEL_ENABLED",
 }
 _PROXY_SETTINGS = {
     "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "OPENAI_PROXY",
@@ -62,7 +58,7 @@ def validate_public_research_environment(environ: Mapping[str, str]) -> ModelRou
         # The OpenAI SDK overlays these headers on both model transports.
         or value("OPENAI_CUSTOM_HEADERS")
         or any(
-            raw.strip() and (
+            public_tracing_conflict(name, raw) or raw.strip() and (
                 name.startswith(_PRIVATE_CONNECTOR_PREFIXES)
                 or name.upper() in _PROXY_SETTINGS
                 or (

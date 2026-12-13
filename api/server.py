@@ -288,6 +288,15 @@ def create_run_dispatch_worker(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from agent.aivision_tracing import aivision_tracing_session
+
+    with aivision_tracing_session() as tracing:
+        async with _application_lifespan(app, tracing):
+            yield
+
+
+@asynccontextmanager
+async def _application_lifespan(app: FastAPI, tracing):
     task = None
     worker = None
     run_dispatch_task = None
@@ -401,6 +410,8 @@ async def lifespan(app: FastAPI):
         primary_exception = exc
         raise
     finally:
+        if tracing is not None:
+            tracing.stop_admission()
         if admission_opened:
             close_tracked_task_admission()
         app.state.review_worker_task = None

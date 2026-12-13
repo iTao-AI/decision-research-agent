@@ -1,0 +1,52 @@
+{
+  "currency": "USD",
+  "unitTokens": 1000000,
+  "effectiveFrom": "2026-12-12T00:00:00Z",
+  "validBefore": "2026-12-14T00:00:00Z",
+  "sources": [
+    "https://api-docs.deepseek.com/quick_start/pricing/",
+    "https://api-docs.deepseek.com/news/news260424/",
+    "https://www.alibabacloud.com/help/en/model-studio/qwen-max"
+  ],
+  "rules": [
+    {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "kind": "manual",
+      "rates": {"input": "0.15", "output": "0.60", "cacheReadInput": "0.003", "reasoning": "0.60"}
+    },
+    {
+      "provider": "deepseek",
+      "model": "deepseek-v4-flash",
+      "kind": "alias",
+      "catalogProvider": "deepseek",
+      "catalogModel": "deepseek-flash"
+    },
+    {
+      "provider": "deepseek",
+      "model": "deepseek-chat",
+      "kind": "reference",
+      "catalogProvider": "deepseek",
+      "catalogModel": "deepseek-flash"
+    },
+    {
+      "provider": "deepseek",
+      "model": "deepseek-reasoner",
+      "kind": "reference",
+      "catalogProvider": "deepseek",
+      "catalogModel": "deepseek-flash"
+    },
+    {
+      "provider": "deepseek",
+      "model": "deepseek-v4-pro",
+      "kind": "manual",
+      "rates": {"input": "0.66", "output": "1.98", "cacheReadInput": "0.022", "reasoning": "1.98"}
+    },
+    {
+      "provider": "openai",
+      "model": "qwen-max",
+      "kind": "manual",
+      "rates": {"input": "0.345", "output": "1.377", "cacheReadInput": "0.072"}
+    }
+  ]
+}

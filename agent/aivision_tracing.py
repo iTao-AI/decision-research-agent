@@ -12,7 +12,7 @@ import threading
 import time
 from uuid import uuid4
 
-from agent.aivision_config import AIVisionConfigError, AIVisionTracingConfig
+from agent.aivision_config import AIVisionConfigError, AIVisionTracingConfig, check_sdk_internal_metrics
 from agent.profile_registry import GENERIC_FAMILY_PROFILE_IDS, TALENT_PROFILE
 from agent.research_deployment import PUBLIC_RESEARCH_ENABLED
 
@@ -34,8 +34,11 @@ class AIVisionTracingRuntime:
     """Own the sole private provider and its bounded, daemon-backed queue."""
 
     def __init__(self, config: AIVisionTracingConfig):
+        check_sdk_internal_metrics(os.environ)
+
         from langfuse import Langfuse
         from langfuse._client.resource_manager import LangfuseResourceManager
+        from opentelemetry.metrics import NoOpMeterProvider
         from opentelemetry.sdk.resources import Resource
         from opentelemetry.sdk.trace import SpanLimits, TracerProvider
         from opentelemetry.sdk.trace.sampling import ALWAYS_ON
@@ -57,6 +60,7 @@ class AIVisionTracingRuntime:
             # correlation fields. The exporter rebuilds the wire resource.
             self.provider = TracerProvider(
                 shutdown_on_exit=False, sampler=ALWAYS_ON, resource=Resource({}),
+                meter_provider=NoOpMeterProvider(),
                 span_limits=SpanLimits(
                     max_attributes=128, max_span_attributes=128, max_events=0, max_links=0,
                     max_event_attributes=0, max_link_attributes=0,

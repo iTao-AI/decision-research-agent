@@ -15,6 +15,7 @@ import time
 import requests
 from opentelemetry.exporter.otlp.proto.http import Compression
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+from opentelemetry.metrics import NoOpMeterProvider
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
@@ -352,6 +353,7 @@ class SanitizingSpanExporter(SpanExporter):
         self._session = _PrivacySession(endpoint, authorization)
         self._target = OTLPSpanExporter(
             endpoint=endpoint, session=self._session, compression=Compression.Gzip,
+            meter_provider=NoOpMeterProvider(),
             timeout=_TIMEOUT_SECONDS, max_request_size=2 * 1024 * 1024,
         )
         self._lock = Lock()

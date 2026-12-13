@@ -6,7 +6,10 @@ from contextlib import contextmanager
 import gzip
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 import threading
 import time
 
@@ -102,6 +105,44 @@ def decode(hit):
     assert b"CANARY" not in payload
     resource, = ExportTraceServiceRequest.FromString(payload).resource_spans
     return resource
+
+
+@pytest.mark.parametrize("case,switch,error_code", [
+    ("exporter", "true", None),
+    ("exporter", "false", None),
+    ("session", " \tTrUe ", "aivision_internal_metrics_conflict"),
+    ("session", " False ", None),
+    ("runtime", "true", "aivision_internal_metrics_conflict"),
+])
+def test_host_metrics_stay_isolated_through_drain(tmp_path, case, switch, error_code):
+    tests = Path(__file__).resolve().parent
+    with receiver() as (url, hits):
+        result = subprocess.run(
+            [sys.executable, "-B", str(tests / "fixtures/aivision_host_metrics.py"), case],
+            env={
+                "HOME": str(tmp_path), "PYTHON_DOTENV_DISABLED": "1",
+                "PYTHONPATH": os.pathsep.join(map(str, (tests.parent, tests))),
+                "DRA_TRACING_BACKEND": "aivision", "LANGFUSE_BASE_URL": url,
+                "LANGFUSE_PUBLIC_KEY": "offline", "LANGFUSE_SECRET_KEY": "offline",
+                "OTEL_PYTHON_SDK_INTERNAL_METRICS_ENABLED": switch,
+                "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": url + "/unexpected",
+            }, cwd=tmp_path, capture_output=True, text=True, timeout=20,
+        )
+    assert result.returncode == 0, result.stderr
+    report = json.loads(result.stdout)
+    assert report["metrics"] == ["host.operations"], report["metrics"]
+    if error_code:
+        assert not hits
+        assert report["error"] is not None
+        assert report["error"]["code"] == error_code
+        assert report["error"]["offending_vars"] == ["OTEL_PYTHON_SDK_INTERNAL_METRICS_ENABLED"]
+    else:
+        assert report["error"] is None
+        hit, = hits
+        assert hit[0] == "/api/public/otel/v1/traces"
+        scope, = decode(hit).scope_spans
+        root, = scope.spans
+        assert root.name == ROOT and not root.parent_span_id
 
 
 @pytest.mark.parametrize("ambient_headers", ["OTEL_EXPORTER_OTLP_HEADERS", "OTEL_EXPORTER_OTLP_TRACES_HEADERS"])

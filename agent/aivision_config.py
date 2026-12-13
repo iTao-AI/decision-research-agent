@@ -100,7 +100,26 @@ def _valid_origin(raw: str) -> bool:
     return address.is_loopback or parts.scheme == "https"
 
 
+def check_sdk_internal_metrics(env: Mapping[str, str]) -> None:
+    # Langfuse 5.3.0's batch processor does not inherit the tracer's meter provider.
+    key = "OTEL_PYTHON_SDK_INTERNAL_METRICS_ENABLED"
+    value = env.get(key, "false").strip().lower()
+    if value == "true":
+        raise AIVisionConfigError(
+            "aivision_internal_metrics_conflict", [key],
+            "The batch processor can send SDK metrics to the host meter provider.",
+            "Unset this switch or set it to false in the AI Vision process.",
+        )
+    if value != "false":
+        raise AIVisionConfigError(
+            "aivision_internal_metrics_invalid", [key],
+            "The SDK logs invalid boolean settings verbatim.",
+            "Unset this switch or set it to false in the AI Vision process.",
+        )
+
+
 def _check_conflicts(env: Mapping[str, str]) -> None:
+    check_sdk_internal_metrics(env)
     aliases = [
         key for key in _LANGSMITH
         if env.get(key, "").strip().lower() not in _DISABLED | {"", "0", "no"}

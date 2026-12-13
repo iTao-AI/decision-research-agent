@@ -52,6 +52,43 @@ def test_bsp_queue_cannot_undercut_pending_accounting():
     assert_invalid({**ACTIVE, "OTEL_BSP_MAX_QUEUE_SIZE": "8"}, "OTEL_BSP_MAX_QUEUE_SIZE")
 
 
+@pytest.mark.parametrize("value", ["true", "TRUE", " \tTrUe\n", "canary", "", "1", "off"])
+def test_internal_metrics_conflict_is_scoped_to_ai_vision(value):
+    key = "OTEL_PYTHON_SDK_INTERNAL_METRICS_ENABLED"
+    assert_invalid({**ACTIVE, key: value}, key)
+    for env in ({}, {"DRA_TRACING_BACKEND": "langsmith"}, {"DRA_TRACING_BACKEND": "none"}, PUBLIC):
+        assert resolve({**env, key: value}) is None
+
+
+@pytest.mark.parametrize("entry", ["session", "runtime"])
+def test_invalid_internal_metrics_rejected_before_sdk_can_log_value(entry):
+    # An independently initialized host reader can itself log malformed values.
+    # Start with DRA alone so both output streams must be clean of the canary.
+    code = """
+import sys
+from agent.aivision_config import AIVisionConfigError, AIVisionTracingConfig
+from agent.aivision_tracing import AIVisionTracingRuntime, aivision_tracing_session
+
+try:
+    if sys.argv[1] == "session":
+        with aivision_tracing_session():
+            raise AssertionError("unexpected session")
+    else:
+        AIVisionTracingRuntime(AIVisionTracingConfig("http://127.0.0.1:4321", "offline", "offline"))
+except AIVisionConfigError as exc:
+    assert "langfuse" not in sys.modules
+    print(exc)
+"""
+    key = "OTEL_PYTHON_SDK_INTERNAL_METRICS_ENABLED"
+    result = subprocess.run(
+        [sys.executable, "-B", "-c", code, entry],
+        env={**ACTIVE, key: "canary", "PYTHON_DOTENV_DISABLED": "1"},
+        capture_output=True, text=True, timeout=10,
+    )
+    assert result.returncode == 0 and "canary" not in result.stderr
+    assert diagnostic(result.stdout)["code"] == "aivision_internal_metrics_invalid"
+
+
 @pytest.mark.parametrize("key", ["LANGCHAIN_TRACING", "LANGCHAIN_HANDLER"])
 @pytest.mark.parametrize("value", ["off", "no", "FALSE", " false ", "disabled", "true"])
 def test_legacy_callback_manager_rejects_false_looking_switches(key, value):
@@ -175,6 +212,15 @@ def test_preflight_without_site_packages_or_server():
     conflict = check(dict(ACTIVE, OTEL_EXPORTER_OTLP_HEADERS="canary"))
     assert conflict.returncode == 2 and not conflict.stdout
     assert diagnostic(conflict.stderr)["offending_vars"] == ["OTEL_EXPORTER_OTLP_HEADERS"]
+    key = "OTEL_PYTHON_SDK_INTERNAL_METRICS_ENABLED"
+    metrics = check({**ACTIVE, key: " TrUe "})
+    assert metrics.returncode == 2 and not metrics.stdout and "TrUe" not in metrics.stderr
+    error = diagnostic(metrics.stderr)
+    assert error["code"] == "aivision_internal_metrics_conflict"
+    assert error["offending_vars"] == [key]
+    invalid = check({**ACTIVE, key: "canary"})
+    assert invalid.returncode == 2 and not invalid.stdout
+    assert diagnostic(invalid.stderr)["code"] == "aivision_internal_metrics_invalid"
 
 
 @pytest.mark.parametrize("package", ["langfuse", "opentelemetry-sdk", "opentelemetry-exporter-otlp-proto-http"])

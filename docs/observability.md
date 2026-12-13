@@ -98,7 +98,14 @@ python -m agent.aivision_config && python -m api.server
 | `LANGFUSE_PUBLIC_KEY`、`LANGFUSE_SECRET_KEY` | 必填。仅用于专用项目，禁止写入命令参数或日志。 |
 | `LANGFUSE_MEDIA_UPLOAD_ENABLED` | 关闭媒体上传。不可启用 SDK 调试日志。 |
 
-AI Vision 与 `LANGSMITH_TRACING`、`LANGSMITH_TRACING_V2`、`LANGCHAIN_TRACING`、`LANGCHAIN_TRACING_V2`、`LANGCHAIN_HANDLER` 及 `LANGSMITH_OTEL_ENABLED` 互斥。建议直接取消设置，旧版回调管理器会将 `off` 视为开启。清除 `OTEL_EXPORTER_OTLP_*` 的地址、标头及证书覆盖，保留 SDK 默认的 2048 项队列。启用后直接在服务生命周期之外调用 `run_deep_agent` 会告警一次并跳过导出。
+AI Vision 与 `LANGSMITH_TRACING`、`LANGSMITH_TRACING_V2`、`LANGCHAIN_TRACING`、`LANGCHAIN_TRACING_V2`、`LANGCHAIN_HANDLER` 及 `LANGSMITH_OTEL_ENABLED` 互斥。建议直接取消设置，旧版回调管理器会将 `off` 视为开启。清除 OTLP 通用及 Trace 专用的地址、标头及证书覆盖，保留 SDK 默认的 2048 项队列。启用后直接在服务生命周期之外调用 `run_deep_agent` 会告警一次并跳过导出。
+
+普通 Research 选择 `aivision` 时，请取消设置 `OTEL_PYTHON_SDK_INTERNAL_METRICS_ENABLED` 或将其设为 `false`。独立预检和运行时都会在创建追踪组件前检查该开关，忽略大小写及首尾空白。
+
+- `true` 会触发 `aivision_internal_metrics_conflict`。Langfuse 的批处理器可能将 SDK 内部指标交给宿主的全局指标提供器。
+- 其他非布尔值（包括空串）会触发 `aivision_internal_metrics_invalid`，避免 SDK 在警告中打印原值。
+
+若宿主需要 SDK 内部指标，请单独配置 AI Vision 进程。宿主业务指标和仅用于指标的 `OTEL_EXPORTER_OTLP_METRICS_*` 设置可保留。详见[隔离验证](evidence/ai-vision-research.md#host-metric-isolation)。
 
 ### 按轨迹排障
 

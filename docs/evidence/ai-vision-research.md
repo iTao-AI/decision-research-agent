@@ -46,6 +46,40 @@ python -m pytest -q tests/test_aivision_*.py
   no second request. The deadline bounds the telemetry drain only. Pending
   sends count as unconfirmed even if the receiver eventually accepts them.
 
+### Host metric isolation
+
+Run the [preflight](../../tests/test_aivision_config.py) and
+[transport](../../tests/test_aivision_sanitizer.py) regression in the optional environment.
+
+```sh
+PYTHON_DOTENV_DISABLED=1 python -m pytest -q tests/test_aivision_config.py tests/test_aivision_sanitizer.py -k 'host_metrics or internal_metrics or preflight_without'
+```
+
+Each [host control](../../tests/fixtures/aivision_host_metrics.py) installs a
+global OTel provider with an in-memory reader. A host counter records one
+operation before the exercise and two afterwards. The only HTTP receiver
+is on loopback. These measurements establish what reached the global
+reader. They do not establish external delivery in any deployment.
+
+With `OTEL_PYTHON_SDK_INTERNAL_METRICS_ENABLED=true` the original exporter
+added three SDK metrics and a full Research session added eight. Explicit
+no-op meter providers on the exporter and tracer reduced the session count
+to three. Langfuse 5.3.0 constructs a batch processor without forwarding
+the tracer's meter provider, so the processor still reported processed
+spans, queue size and capacity.
+
+Preflight and runtime construction now reject enabled and malformed
+settings. On the pinned SDK, an invalid boolean fell back to disabled
+but appeared verbatim in warnings. Separate DRA-only processes check
+both output streams for the synthetic value. Initializing a host reader
+independently can produce its own warnings before DRA starts.
+
+With internal metrics enabled, the rejected session and runtime sent no
+traces. With the switch off, the session drained one root in a single
+trace request. The direct exporter delivered one root with either setting.
+In every host control the original provider remained installed and its
+counter was the sole metric, with value three.
+
 ## Local platform readback on 2026-12-13
 
 The [isolated v0.6.1 AIO and native CLI](ai-vision-phase0.md) were reused.

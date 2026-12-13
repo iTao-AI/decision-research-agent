@@ -9,30 +9,51 @@
   <style>
     :root {
       color-scheme: light;
-      font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
       color: #202a24;
       background: #f5f5ed;
       --muted: #4c5b53;
       --rule: #cbd4c8;
       --green: #15513b;
+      --green-soft: #e6efe8;
       --paper: #fffefa;
     }
     * { box-sizing: border-box; }
     body { margin: 0; line-height: 1.65; }
     a { color: var(--green); text-underline-offset: .18em; }
-    a:focus-visible, summary:focus-visible { outline: 3px solid #aa5f1e; outline-offset: 4px; }
+    button { font: inherit; cursor: pointer; }
+    a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px solid #aa5f1e; outline-offset: 4px; }
     header, main, footer { width: min(100% - 2rem, 70rem); margin-inline: auto; }
-    header { padding: 1.1rem 0; border-bottom: 1px solid var(--rule); }
-    header p { color: var(--green); font-weight: 660; margin: 0; }
+    header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: .6rem 1rem; padding: 1.05rem 0; border-bottom: 1px solid var(--rule);
+    }
+    header p { color: var(--green); font-weight: 680; margin: 0; }
+    .header-nav { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; font-size: .9rem; font-weight: 620; }
+    .header-nav a { text-decoration: none; }
+    .header-nav a:hover { text-decoration: underline; }
+    .lang-switch {
+      display: inline-flex; align-items: center; gap: 2px;
+      background: var(--green-soft); border: 1px solid var(--rule);
+      border-radius: 7px; padding: 2px;
+    }
+    .lang-switch button {
+      min-height: 30px; padding: .15rem .55rem; border: 1px solid transparent;
+      border-radius: 5px; background: transparent; color: var(--muted);
+      font-size: .78rem; font-weight: 700;
+    }
+    .lang-switch button[aria-pressed="true"] {
+      background: var(--paper); border-color: var(--rule); color: var(--green);
+    }
     main { padding: clamp(2rem, 6vw, 4rem) 0 2rem; }
     h1 { font-size: clamp(2rem, 5vw, 3.55rem); letter-spacing: -.035em; line-height: 1.2; margin: 0; }
     h2 { font-size: clamp(1.35rem, 3vw, 1.75rem); line-height: 1.35; margin: 0 0 .65rem; }
     h3 { font-size: 1rem; margin: 0 0 .3rem; }
     p { margin: 0 0 .8rem; }
-    .lead { max-width: 37em; font-size: 1.1rem; color: var(--muted); margin: 1rem 0 1.45rem; }
-    nav { display: flex; flex-wrap: wrap; gap: .65rem 1.1rem; margin-bottom: 1.6rem; }
-    nav a { padding: .4rem 0; font-weight: 620; }
-    nav a:first-child { background: var(--green); color: #fff; border-radius: .38rem; padding-inline: .85rem; }
+    .lead { max-width: 39em; font-size: 1.1rem; color: var(--muted); margin: 1rem 0 1.45rem; }
+    .step-nav { display: flex; flex-wrap: wrap; gap: .65rem 1.1rem; margin-bottom: 1.6rem; }
+    .step-nav a { padding: .4rem 0; font-weight: 620; }
+    .step-nav a:first-child { background: var(--green); color: #fff; border-radius: .38rem; padding-inline: .85rem; text-decoration: none; }
     figure { margin: 0; }
     figure a { display: block; }
     img { width: 100%; height: auto; display: block; border: 1px solid var(--rule); border-radius: .55rem; background: var(--paper); }
@@ -53,91 +74,106 @@
     pre { overflow: auto; padding: .8rem; background: #ecf2e9; border-radius: .3rem; }
     ol { padding-left: 1.55rem; }
     li + li { margin-top: .35rem; }
-    footer { border-top: 1px solid var(--rule); padding-block: 1.2rem 1.8rem; color: var(--muted); font-size: .92rem; }
+    footer {
+      border-top: 1px solid var(--rule); padding-block: 1.2rem 1.8rem; color: var(--muted); font-size: .92rem;
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: .6rem 1.5rem; align-items: center;
+    }
     footer p { max-width: 54em; margin: 0; }
+    .foot-nav { display: flex; flex-wrap: wrap; gap: .4rem .85rem; font-weight: 620; }
+    .foot-nav a { text-decoration: none; }
+    .foot-nav a:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
   <header>
-    <p>DRA Fieldwork · 业务诊断与机会评估</p>
+    <p data-i18n="brand">DRA Fieldwork · 业务诊断与机会评估</p>
+    <nav class="header-nav" aria-label="返回导航">
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button type="button" data-lang="zh" aria-pressed="true">中文</button>
+        <button type="button" data-lang="en" aria-pressed="false">EN</button>
+      </div>
+      <a id="back-desk" href="../../../" data-i18n="nav_back_desk">← 返回 DRA Vision 案头</a>
+      <a href="https://github.com/iTao-AI/decision-research-agent">GitHub ↗</a>
+      <a id="top-portfolio" href="https://itao-ai.github.io/my-website/#experience"><span data-i18n="nav_portfolio">作品集</span> ↗</a>
+    </nav>
   </header>
   <main>
-    <h1>从归还记录到下一班的验证计划</h1>
-    <p class="lead">白榆社区工坊想缩短工具归还办理时间。值班负责人先核对现场观察和四条计时记录，再把要验证的问题和下一班的测量计划写进工作稿。</p>
-    <nav aria-label="演示步骤">
-      <a href="#evidence">回看原始证据</a>
-      <a href="#handoff">对照更正与交接</a>
-      <a href="#try">本机复现</a>
+    <h1 data-i18n="h1">从归还记录到下一班的验证计划</h1>
+    <p class="lead" data-i18n="lead">白榆社区工坊想缩短工具归还办理时间。值班负责人先核对现场观察和四条计时记录，再把要验证的问题和下一班的测量计划写进工作稿。</p>
+    <nav class="step-nav" aria-label="演示步骤">
+      <a href="#evidence" data-i18n="cta_evidence">回看原始证据</a>
+      <a href="#handoff" data-i18n="cta_handoff">对照更正与交接</a>
+      <a href="#try" data-i18n="cta_try">本机复现</a>
     </nav>
     <figure>
-      <a href="../../../docs/assets/diagnosis/workspace.png" aria-label="打开工作台原尺寸截图">
+      <a href="../../../docs/assets/diagnosis/workspace.png" target="_blank" rel="noopener" aria-label="打开工作台原尺寸截图">
         <img src="../../../docs/assets/diagnosis/workspace.png" width="1320" height="800" alt="实际工作台左侧显示交班观察及计时表，右侧是已保存的人工交接稿">
       </a>
-      <figcaption>本地工作台实拍。左侧保留材料及来源入口，右侧保存操作者修订的工作稿。</figcaption>
+      <figcaption data-i18n="fig_workspace">本地工作台实拍（点击可查看原图）。左侧保留材料及来源入口，右侧保存操作者修订的工作稿。</figcaption>
     </figure>
     <section id="evidence">
-      <h2>回看原始证据</h2>
-      <details>
-        <summary>交班观察 · 两段时间的分界</summary>
+      <h2 data-i18n="ev_title">回看原始证据</h2>
+      <details open>
+        <summary data-i18n="ev_s1">交班观察 · 两段时间的分界</summary>
         <div class="body">
-          <p>工作台回读定位 <code>p-1</code> 覆盖原文第 1–4 行。第 2 行给出计时口径。</p>
-          <blockquote>排队分钟从到达归还点起算，到工作人员接手核对为止；登记分钟从接手起算，到登记完成为止。</blockquote>
-          <p>记录只提到 B03 接手前有人去找空架，其余样本的排队原因仍待核。</p>
-          <p><a href="shift-notes.txt">打开交班观察原文</a></p>
+          <p data-i18n="ev_s1_p1">工作台回读定位 p-1 覆盖原文第 1–4 行。第 2 行给出计时口径。</p>
+          <blockquote data-i18n="ev_s1_q">排队分钟从到达归还点起算，到工作人员接手核对为止；登记分钟从接手起算，到登记完成为止。</blockquote>
+          <p data-i18n="ev_s1_p2">记录只提到 B03 接手前有人去找空架，其余样本的排队原因仍待核。</p>
+          <p><a href="shift-notes.txt" target="_blank" rel="noopener" data-i18n="ev_s1_link">打开交班观察原文 ↗</a></p>
         </div>
       </details>
-      <details>
-        <summary>归还计时表 · 三条有值，一条缺失</summary>
+      <details open>
+        <summary data-i18n="ev_s2">归还计时表 · 三条有值，一条缺失</summary>
         <div class="body">
           <table>
-            <caption>CSV 原表第 2–5 行</caption>
-            <thead><tr><th scope="col">样本</th><th scope="col">排队（分钟）</th><th scope="col">登记（分钟）</th></tr></thead>
+            <caption data-i18n="tbl_caption">CSV 原表第 2–5 行</caption>
+            <thead><tr><th scope="col" data-i18n="th_sample">样本</th><th scope="col" data-i18n="th_queue">排队（分钟）</th><th scope="col" data-i18n="th_checkin">登记（分钟）</th></tr></thead>
             <tbody>
               <tr><th scope="row">B01</th><td>8</td><td>3</td></tr>
               <tr><th scope="row">B02</th><td>14</td><td>4</td></tr>
               <tr><th scope="row">B03</th><td>17</td><td>3</td></tr>
-              <tr><th scope="row">B04</th><td>缺失</td><td>5</td></tr>
+              <tr><th scope="row">B04</th><td data-i18n="td_missing">缺失</td><td>5</td></tr>
             </tbody>
           </table>
-          <p>有值的排队时间均值为 <strong>（8 + 14 + 17）÷ 3 = 13 分钟</strong>。B04 排队时间缺失，分母取 3。</p>
-          <p><a href="return-times.csv">打开原始 CSV</a></p>
+          <p data-i18n="ev_s2_p1">有值的排队时间均值为（8 + 14 + 17）÷ 3 = 13 分钟。B04 排队时间缺失，分母取 3。</p>
+          <p><a href="return-times.csv" target="_blank" rel="noopener" data-i18n="ev_s2_link">打开原始 CSV ↗</a></p>
           <figure>
-            <a href="../../../docs/assets/diagnosis/source-readback.png" aria-label="打开来源回读原尺寸截图">
-              <img src="../../../docs/assets/diagnosis/source-readback.png" width="740" height="326" alt="实际来源回读显示 B04 排队分钟为空，登记分钟为 5" loading="lazy">
+            <a href="../../../docs/assets/diagnosis/source-readback.png" target="_blank" rel="noopener" aria-label="打开来源回读原尺寸截图">
+              <img src="../../../docs/assets/diagnosis/source-readback.png" width="740" height="326" alt="实际来源回读显示 B04 排队分钟为空，登记分钟为 5">
             </a>
-            <figcaption>实际工作台回读 CSV 第 5 行，保留了缺失值和该条记录的登记时间。</figcaption>
+            <figcaption data-i18n="fig_readback">实际工作台回读 CSV 第 5 行，保留了缺失值和该条记录的登记时间。</figcaption>
           </figure>
         </div>
       </details>
     </section>
     <section id="handoff">
-      <h2>对照更正与交接</h2>
-      <details>
-        <summary>展开人工更正</summary>
+      <h2 data-i18n="ho_title">对照更正与交接</h2>
+      <details open>
+        <summary data-i18n="ho_s1">展开人工更正</summary>
         <div class="body">
           <div class="comparison">
-            <div><h3>历史工作稿</h3><p>初步假设：先考虑缩短收件登记录入。</p></div>
-            <div><h3>修订后的建议</h3><p>下一班先验证排队发生在哪一步。</p></div>
+            <div><h3 data-i18n="ho_old_h">历史工作稿</h3><p data-i18n="ho_old_p">初步假设：先考虑缩短收件登记录入。</p></div>
+            <div><h3 data-i18n="ho_new_h">修订后的建议</h3><p data-i18n="ho_new_p">下一班先验证排队发生在哪一步。</p></div>
           </div>
-          <p>已记时的三条里，排队都长于登记。这个小样本把下一次观察指向接手前，排队原因还需验证。</p>
+          <p data-i18n="ho_s1_p">已记时的三条里，排队都长于登记。这个小样本把下一次观察指向接手前，排队原因还需验证。</p>
         </div>
       </details>
       <details>
-        <summary>展开可交接的下一步</summary>
+        <summary data-i18n="ho_s2">展开可交接的下一步</summary>
         <div class="body">
-          <p>值班负责人补记每次到达、接手、登记完成的时间，并简记排队原因。</p>
-          <p>在工作台保存后，用同一状态目录重开项目即可复制当前稿，也可以回看初步假设和来源。</p>
-          <p><a href="handoff.txt">打开完整交接稿</a></p>
+          <p data-i18n="ho_s2_p1">值班负责人补记每次到达、接手、登记完成的时间，并简记排队原因。</p>
+          <p data-i18n="ho_s2_p2">在工作台保存后，用同一状态目录重开项目即可复制当前稿，也可以回看初步假设和来源。</p>
+          <p><a href="handoff.txt" target="_blank" rel="noopener" data-i18n="ho_s2_link">打开完整交接稿 ↗</a></p>
         </div>
       </details>
     </section>
     <section id="try">
-      <h2>本机复现</h2>
-      <p>在本地工作台导入同样的材料、核对来源并保存工作稿。此流程无需模型或研究服务凭据。</p>
+      <h2 data-i18n="try_title">本机复现</h2>
+      <p data-i18n="try_lead">在本地工作台导入同样的材料、核对来源并保存工作稿。此流程无需模型或研究服务凭据。</p>
       <details>
-        <summary>查看启动命令与操作步骤</summary>
+        <summary data-i18n="try_sum">查看启动命令与操作步骤</summary>
         <div class="body">
-          <p>从发布源码或克隆仓库的根目录运行。使用 Python 3.11 和 Node.js 22.22.2+（22.x）或 24.15.0+（24.x）。首次安装依赖通常需要访问包注册表。</p>
+          <p data-i18n="try_req">从发布源码或克隆仓库的根目录运行。使用 Python 3.11 和 Node.js 22.22.2+（22.x）或 24.15.0+（24.x）。首次安装依赖通常需要访问包注册表。</p>
           <pre><code>python3.11 -m venv .venv
 . .venv/bin/activate
 python -m pip install --no-deps -r constraints.txt
@@ -146,20 +182,160 @@ npm --prefix frontend run build
 PYTHON_DOTENV_DISABLED=1 LANGSMITH_TRACING=false LANGCHAIN_TRACING_V2=false \
   python -m fieldwork.web --mode replay --root output/diagnosis-demo --port 7263</code></pre>
           <ol>
-            <li>打开 <a href="http://127.0.0.1:7263/fieldwork/diagnosis">本机现场诊断</a> 并创建新项目。在「添加材料」中分别导入 <a href="shift-notes.txt">交班观察</a> 和 <a href="return-times.csv">归还计时表</a>。</li>
-            <li>保存初步假设，再分别从 <code>p-1</code>、<code>row-2</code> 到 <code>row-5</code> 回读来源。复算后，把 <a href="handoff.txt">交接稿</a> 粘贴到工作稿并保存。</li>
-            <li>关掉页面和服务，用同一 <code>--root</code> 重新启动。打开原项目，查看历史并复制当前工作稿。</li>
+            <li data-i18n="try_step1">打开本机现场诊断（http://127.0.0.1:7263/fieldwork/diagnosis）并创建新项目，在「添加材料」中分别导入交班观察和归还计时表。</li>
+            <li data-i18n="try_step2">保存初步假设，再分别从 p-1、row-2 到 row-5 回读来源。复算后，把交接稿粘贴到工作稿并保存。</li>
+            <li data-i18n="try_step3">关掉页面和服务，用同一 --root 重新启动。打开原项目，查看历史并复制当前工作稿。</li>
           </ol>
         </div>
       </details>
     </section>
     <section>
-      <h2>真实模型评测</h2>
-      <p>另一组受控案例记录了补件后模型如何调整调查重点，以及操作者如何修订原答。<a href="https://github.com/iTao-AI/decision-research-agent/blob/v0.2.1/docs/evidence/fieldwork-diagnosis-release.md">查看真实模型的补件评测</a></p>
+      <h2 data-i18n="eval_title">真实模型评测</h2>
+      <p id="eval-p">另一组受控案例记录了补件后模型如何调整调查重点，以及操作者如何修订原答。<a href="https://github.com/iTao-AI/decision-research-agent/blob/v0.2.1/docs/evidence/fieldwork-diagnosis-release.md">查看真实模型的补件评测 ↗</a></p>
     </section>
   </main>
   <footer>
-    <p>此页是静态导览。示例中的记录均为虚构，截图取自真实本地界面，复算与交接稿由操作者完成。</p>
+    <p data-i18n="foot_note">此页是静态导览。示例中的记录均为虚构，截图取自真实本地界面，复算与交接稿由操作者完成。</p>
+    <nav class="foot-nav" aria-label="页面导航">
+      <a id="foot-desk" href="../../../" data-i18n="foot_back_desk">← DRA Vision 案头</a>
+      <a id="foot-portfolio" href="https://itao-ai.github.io/my-website/#experience" data-i18n="foot_portfolio">返回作品集</a>
+    </nav>
   </footer>
+  <script>
+    (() => {
+      const dict = {
+        zh: {
+          htmlLang: "zh-CN",
+          title: "从归还记录到下一班的验证计划 · DRA Fieldwork",
+          brand: "DRA Fieldwork · 业务诊断与机会评估",
+          nav_back_desk: "← 返回 DRA Vision 案头",
+          nav_portfolio: "作品集",
+          h1: "从归还记录到下一班的验证计划",
+          lead: "白榆社区工坊想缩短工具归还办理时间。值班负责人先核对现场观察和四条计时记录，再把要验证的问题和下一班的测量计划写进工作稿。",
+          cta_evidence: "回看原始证据",
+          cta_handoff: "对照更正与交接",
+          cta_try: "本机复现",
+          fig_workspace: "本地工作台实拍（点击可查看原图）。左侧保留材料及来源入口，右侧保存操作者修订的工作稿。",
+          ev_title: "回看原始证据",
+          ev_s1: "交班观察 · 两段时间的分界",
+          ev_s1_p1: "工作台回读定位 p-1 覆盖原文第 1–4 行。第 2 行给出计时口径。",
+          ev_s1_q: "排队分钟从到达归还点起算，到工作人员接手核对为止；登记分钟从接手起算，到登记完成为止。",
+          ev_s1_p2: "记录只提到 B03 接手前有人去找空架，其余样本的排队原因仍待核。",
+          ev_s1_link: "打开交班观察原文 ↗",
+          ev_s2: "归还计时表 · 三条有值，一条缺失",
+          tbl_caption: "CSV 原表第 2–5 行",
+          th_sample: "样本",
+          th_queue: "排队（分钟）",
+          th_checkin: "登记（分钟）",
+          td_missing: "缺失",
+          ev_s2_p1: "有值的排队时间均值为（8 + 14 + 17）÷ 3 = 13 分钟。B04 排队时间缺失，分母取 3。",
+          ev_s2_link: "打开原始 CSV ↗",
+          fig_readback: "实际工作台回读 CSV 第 5 行，保留了缺失值和该条记录的登记时间。",
+          ho_title: "对照更正与交接",
+          ho_s1: "展开人工更正",
+          ho_old_h: "历史工作稿",
+          ho_old_p: "初步假设：先考虑缩短收件登记录入。",
+          ho_new_h: "修订后的建议",
+          ho_new_p: "下一班先验证排队发生在哪一步。",
+          ho_s1_p: "已记时的三条里，排队都长于登记。这个小样本把下一次观察指向接手前，排队原因还需验证。",
+          ho_s2: "展开可交接的下一步",
+          ho_s2_p1: "值班负责人补记每次到达、接手、登记完成的时间，并简记排队原因。",
+          ho_s2_p2: "在工作台保存后，用同一状态目录重开项目即可复制当前稿，也可以回看初步假设和来源。",
+          ho_s2_link: "打开完整交接稿 ↗",
+          try_title: "本机复现",
+          try_lead: "在本地工作台导入同样的材料、核对来源并保存工作稿。此流程无需模型或研究服务凭据。",
+          try_sum: "查看启动命令与操作步骤",
+          try_req: "从发布源码或克隆仓库的根目录运行。使用 Python 3.11 和 Node.js 22.22.2+（22.x）或 24.15.0+（24.x）。",
+          try_step1: "打开本机现场诊断（http://127.0.0.1:7263/fieldwork/diagnosis）并创建新项目，在「添加材料」中分别导入交班观察和归还计时表。",
+          try_step2: "保存初步假设，再分别从 p-1、row-2 到 row-5 回读来源。复算后，把交接稿粘贴到工作稿并保存。",
+          try_step3: "关掉页面和服务，用同一 --root 重新启动。打开原项目，查看历史并复制当前工作稿。",
+          eval_title: "真实模型评测",
+          evalHtml: '另一组受控案例记录了补件后模型如何调整调查重点，以及操作者如何修订原答。<a href="https://github.com/iTao-AI/decision-research-agent/blob/v0.2.1/docs/evidence/fieldwork-diagnosis-release.md">查看真实模型的补件评测 ↗</a>',
+          foot_note: "此页是静态导览。示例中的记录均为虚构，截图取自真实本地界面，复算与交接稿由操作者完成。",
+          foot_back_desk: "← DRA Vision 案头",
+          foot_portfolio: "返回作品集"
+        },
+        en: {
+          htmlLang: "en",
+          title: "From Return Logs to Next-Shift Verification · DRA Fieldwork",
+          brand: "DRA Fieldwork · Diagnosis & Opportunity Assessment",
+          nav_back_desk: "← Back to DRA Vision Desk",
+          nav_portfolio: "Portfolio",
+          h1: "From return logs to the next shift's verification plan",
+          lead: "A community tool workshop wants to shorten return processing time. The shift lead checks field notes and four timing rows, then writes the revised question and next-shift measurement plan into the handoff draft.",
+          cta_evidence: "Inspect source evidence",
+          cta_handoff: "Compare revision & handoff",
+          cta_try: "Reproduce locally",
+          fig_workspace: "Real local workbench capture (click to view full size). Left pane keeps materials and source readback; right pane holds the operator's revised draft.",
+          ev_title: "Inspect source evidence",
+          ev_s1: "Shift notes · Boundary between the two timing intervals",
+          ev_s1_p1: "Workbench readback locator p-1 covers lines 1–4 of the note; line 2 defines the timing split.",
+          ev_s1_q: "Queue minutes run from arrival at the return point until staff take over; check-in minutes run from handoff until logging completes.",
+          ev_s1_p2: "Notes only mention someone searching for an empty shelf before B03; queue causes for other samples remain unverified.",
+          ev_s1_link: "Open shift notes ↗",
+          ev_s2: "Return timing CSV · Three populated rows, one missing",
+          tbl_caption: "Raw CSV rows 2–5",
+          th_sample: "Sample",
+          th_queue: "Queue (min)",
+          th_checkin: "Check-in (min)",
+          td_missing: "Missing",
+          ev_s2_p1: "Mean of populated queue times is (8 + 14 + 17) ÷ 3 = 13 min. B04 is missing, so the denominator is 3.",
+          ev_s2_link: "Open raw CSV ↗",
+          fig_readback: "Real workbench readback of CSV row 5 preserves the missing queue value alongside its check-in duration.",
+          ho_title: "Compare revision & handoff",
+          ho_s1: "Operator revision",
+          ho_old_h: "Earlier draft",
+          ho_old_p: "Initial hypothesis: speed up check-in data entry first.",
+          ho_new_h: "Revised recommendation",
+          ho_new_p: "Next shift: verify where pre-handoff queueing happens.",
+          ho_s1_p: "Across all three timed samples, queueing exceeded check-in. This small sample redirects the next observation before handoff, while root causes still need verification.",
+          ho_s2: "Actionable handoff next step",
+          ho_s2_p1: "The shift lead logs arrival, handoff, and check-in timestamps plus brief queue reasons.",
+          ho_s2_p2: "Reopening the project with the same state directory preserves both the saved draft and the initial hypothesis.",
+          ho_s2_link: "Open full handoff draft ↗",
+          try_title: "Reproduce locally",
+          try_lead: "Import the same synthetic files, inspect source readback, and save the draft locally—no model credentials required.",
+          try_sum: "Show launch commands and steps",
+          try_req: "Run from the release root with Python 3.11 and Node.js 22.22.2+ (22.x) or 24.15.0+ (24.x).",
+          try_step1: "Open http://127.0.0.1:7263/fieldwork/diagnosis, create a project, and import shift-notes.txt and return-times.csv.",
+          try_step2: "Save the initial hypothesis, inspect p-1 and row-2..row-5 readback, then paste handoff.txt into the working draft.",
+          try_step3: "Restart with the same --root directory to verify persistence and copy the saved draft.",
+          eval_title: "Live-model evaluation",
+          evalHtml: 'A separate controlled case records how a live model adapts its focus after follow-up evidence and how operators revise the draft. <a href="https://github.com/iTao-AI/decision-research-agent/blob/v0.2.1/docs/evidence/fieldwork-diagnosis-release.md">Read live-model evaluation ↗</a>',
+          foot_note: "Static walkthrough. Records are synthetic; screenshots come from the real local interface, with calculations and drafts completed by the operator.",
+          foot_back_desk: "← DRA Vision Desk",
+          foot_portfolio: "Back to Portfolio"
+        }
+      };
+
+      const langButtons = document.querySelectorAll("[data-lang]");
+      function applyLang(lang, updateUrl) {
+        const l = lang === "en" ? "en" : "zh";
+        const d = dict[l];
+        const suffix = l === "en" ? "?lang=en" : "";
+        document.documentElement.lang = d.htmlLang;
+        document.title = d.title;
+        langButtons.forEach((btn) => btn.setAttribute("aria-pressed", String(btn.dataset.lang === l)));
+        document.querySelectorAll("[data-i18n]").forEach((el) => {
+          const key = el.dataset.i18n;
+          if (d[key]) el.textContent = d[key];
+        });
+        document.getElementById("eval-p").innerHTML = d.evalHtml;
+        document.getElementById("back-desk").href = "../../../" + suffix;
+        document.getElementById("foot-desk").href = "../../../" + suffix;
+        document.getElementById("top-portfolio").href = "https://itao-ai.github.io/my-website/" + suffix + "#experience";
+        document.getElementById("foot-portfolio").href = "https://itao-ai.github.io/my-website/" + suffix + "#experience";
+        if (updateUrl && window.history && window.history.replaceState) {
+          const url = new URL(window.location.href);
+          if (l === "en") url.searchParams.set("lang", "en");
+          else url.searchParams.delete("lang");
+          window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+        }
+      }
+      langButtons.forEach((btn) => btn.addEventListener("click", () => applyLang(btn.dataset.lang, true)));
+      const params = new URLSearchParams(window.location.search);
+      applyLang(params.get("lang") === "en" ? "en" : "zh", false);
+    })();
+  </script>
 </body>
 </html>

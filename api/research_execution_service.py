@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import nullcontext
 from dataclasses import replace
 import os
 from pathlib import Path, PurePosixPath
 import re
-from typing import Any, Callable, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Callable, Mapping, Sequence
 from urllib.parse import urlparse
 
 from langchain_core.messages import AIMessage, ToolMessage
@@ -45,6 +46,9 @@ from api.context import (
 from api.monitor import monitor
 from api.thread_ids import safe_session_dir
 from tools.tavily_tools import clear_search_cache
+
+if TYPE_CHECKING:
+    from agent.aivision_tracing import AIVisionTracingRuntime
 
 _TALENT_PROFILE_ID = "talent-hiring-signal"
 _REPORT_PATH = PurePosixPath("/workspace/research-report.md")
@@ -133,6 +137,7 @@ class AccumulatorExecutionObserver(ExecutionObserver):
 
     def __init__(self, accumulator: AgentRunAccumulator):
         self.accumulator = accumulator
+        self.segment = None
         self._nested_roles: dict[tuple[str, ...], str] = {}
         self._callbacks = (
             TokenTrackingCallbackHandler(
@@ -225,7 +230,12 @@ class AccumulatorExecutionObserver(ExecutionObserver):
         )
 
     def callbacks(self) -> Sequence[object]:
-        return self._callbacks
+        if self.segment is None:
+            return self._callbacks
+        return (*self._callbacks, self.segment.callback)
+
+    def stream_scope(self):
+        return self.segment.stream_scope() if self.segment is not None else nullcontext()
 
     def snapshot_outcome(self) -> ExecutionOutcome:
         return self.accumulator.to_outcome()
@@ -239,12 +249,14 @@ class ResearchExecutionService:
         *,
         harness: AgentHarness,
         project_root: Path,
+        tracing_runtime: AIVisionTracingRuntime | None = None,
         clear_run_cache: Callable[[str], None] = clear_search_cache,
         call_budget_diagnostic_writer: (
             Callable[[str, CallBudgetDiagnostic], None] | None
         ) = None,
     ):
         self.harness = harness
+        self.tracing_runtime = tracing_runtime
         self.project_root = project_root
         self.clear_run_cache = clear_run_cache
         self.call_budget_diagnostic_writer = call_budget_diagnostic_writer
@@ -440,11 +452,18 @@ class ResearchExecutionService:
                     accumulator,
                     runtime_context.allowed_aggregate_ids,
                 )
-            await self.harness.execute(
-                request,
-                runtime_context=runtime_context,
-                observer=observer,
-            )
+            from agent.aivision_tracing import research_segment
+
+            with research_segment(
+                runtime=self.tracing_runtime, run_id=run_id,
+                segment_id=segment_id, profile_id=profile_id,
+            ) as segment:
+                observer.segment = segment
+                await self.harness.execute(
+                    request,
+                    runtime_context=runtime_context,
+                    observer=observer,
+                )
             return self._freeze_outcome(observer, outcome_box)
         except HarnessExecutionError as exc:
             observer.on_error(exc)

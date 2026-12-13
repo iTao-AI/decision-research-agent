@@ -9,121 +9,265 @@
   <style>
     :root {
       color-scheme: light;
-      font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
       color: #202a24;
       background: #f5f5ed;
       --muted: #4c5b53;
       --rule: #cbd4c8;
       --green: #15513b;
+      --green-dark: #0f3d2c;
+      --green-soft: #e6efe8;
       --paper: #fffefa;
+      --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
     }
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     body { margin: 0; line-height: 1.65; }
     a { color: var(--green); text-underline-offset: .18em; }
-    a:focus-visible, summary:focus-visible { outline: 3px solid #aa5f1e; outline-offset: 4px; }
+    a:hover { color: var(--green-dark); }
+    button { font: inherit; cursor: pointer; }
+    a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px solid #aa5f1e; outline-offset: 3px; }
     header, main, footer { width: min(100% - 2rem, 70rem); margin-inline: auto; }
-    header { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; align-items: baseline; padding: 1.1rem 0; border-bottom: 1px solid var(--rule); }
-    header p { margin: 0; color: var(--green); font-weight: 660; }
-    main { padding: clamp(2rem, 6vw, 4rem) 0 2rem; }
-    h1 { max-width: 19em; font-size: clamp(2rem, 5vw, 3.55rem); letter-spacing: -.025em; line-height: 1.22; margin: 0; }
-    h2 { font-size: clamp(1.35rem, 3vw, 1.75rem); line-height: 1.35; margin: 0 0 .65rem; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .6rem 1.1rem;
+      align-items: center;
+      justify-content: space-between;
+      padding: 1rem 0;
+      border-bottom: 1px solid var(--rule);
+    }
+    .brand { display: flex; align-items: center; gap: .6rem; color: var(--green); font-weight: 700; text-decoration: none; }
+    .brand-mark {
+      display: grid; place-items: center; width: 32px; height: 32px;
+      border-radius: 6px; background: var(--green); color: #fffefa;
+      font: 700 1rem Georgia, serif;
+    }
+    .header-nav { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; font-size: .9rem; }
+    .header-nav a { text-decoration: none; font-weight: 620; }
+    .header-nav a:hover { text-decoration: underline; }
+    .lang-switch {
+      display: inline-flex; align-items: center; gap: 2px;
+      background: var(--green-soft); border: 1px solid var(--rule);
+      border-radius: 7px; padding: 2px;
+    }
+    .lang-switch button {
+      min-height: 30px; padding: .15rem .55rem; border: 1px solid transparent;
+      border-radius: 5px; background: transparent; color: var(--muted);
+      font-size: .78rem; font-weight: 700;
+    }
+    .lang-switch button[aria-pressed="true"] {
+      background: var(--paper); border-color: var(--rule); color: var(--green);
+      box-shadow: 0 1px 2px rgba(21, 81, 59, .1);
+    }
+    main { padding: clamp(2rem, 5vw, 3.6rem) 0 2.5rem; }
+    .kicker {
+      display: inline-block; margin: 0 0 .85rem; padding: .2rem .65rem;
+      border-radius: 999px; background: var(--green-soft); color: var(--green);
+      font: 700 .78rem/1.4 var(--mono); letter-spacing: .04em;
+    }
+    h1 { max-width: 20em; font-size: clamp(2rem, 4.8vw, 3.4rem); letter-spacing: -.025em; line-height: 1.2; margin: 0; }
+    h2 { font-size: clamp(1.35rem, 3vw, 1.8rem); line-height: 1.32; margin: 0 0 .6rem; }
+    h3 { font-size: 1.15rem; line-height: 1.35; margin: 0 0 .5rem; color: #16241d; }
     p { margin: 0 0 .8rem; }
-    .lead { max-width: 42em; font-size: 1.1rem; color: var(--muted); margin: 1rem 0 1.45rem; }
-    nav { display: flex; flex-wrap: wrap; gap: .65rem 1.1rem; align-items: center; margin-bottom: 1.6rem; }
-    nav a { padding-block: .4rem; font-weight: 620; }
-    nav a:first-child { background: var(--green); color: #fff; border-radius: .38rem; padding-inline: .85rem; }
+    .lead { max-width: 44em; font-size: 1.08rem; color: var(--muted); margin: 1rem 0 1.4rem; }
+    .cta-nav { display: flex; flex-wrap: wrap; gap: .65rem 1rem; align-items: center; margin-bottom: 1.7rem; }
+    .cta-nav a { padding: .48rem .95rem; font-weight: 640; text-decoration: none; border-radius: .42rem; border: 1px solid var(--rule); background: var(--paper); }
+    .cta-nav a.primary-cta { background: var(--green); border-color: var(--green); color: #fff; }
+    .cta-nav a.primary-cta:hover { background: var(--green-dark); }
+    .cta-nav a:not(.primary-cta):hover { background: var(--green-soft); }
     figure { margin: 0 0 1rem; }
     figure a { display: block; }
-    img { width: 100%; height: auto; display: block; border: 1px solid var(--rule); border-radius: .55rem; background: var(--paper); }
-    figcaption { margin: .55rem 0 0; color: var(--muted); font-size: .93rem; }
-    section { margin-top: clamp(2.5rem, 7vw, 4rem); }
-    details { border: 1px solid var(--rule); border-radius: .45rem; background: var(--paper); margin: .65rem 0; }
-    summary { cursor: pointer; padding: .9rem 1rem; font-weight: 640; color: var(--green); }
+    img { width: 100%; height: auto; display: block; border: 1px solid var(--rule); border-radius: .6rem; background: var(--paper); }
+    figcaption { margin: .55rem 0 0; color: var(--muted); font-size: .9rem; }
+    .capture-badge {
+      display: inline-flex; align-items: center; gap: .4rem;
+      font: 600 .78rem/1.4 var(--mono); color: var(--green);
+      margin-bottom: .5rem;
+    }
+    section { margin-top: clamp(2.5rem, 6vw, 4rem); }
+
+    /* Interactive Storyboard */
+    .storyboard {
+      margin-top: 1.25rem;
+      background: var(--paper);
+      border: 1px solid var(--rule);
+      border-radius: .85rem;
+      overflow: hidden;
+      box-shadow: 0 10px 30px rgba(21, 81, 59, .06);
+    }
+    .step-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 4px;
+      padding: 6px;
+      background: var(--green-soft);
+      border-bottom: 1px solid var(--rule);
+    }
+    .step-tabs button {
+      min-height: 46px;
+      padding: .45rem .6rem;
+      border: 1px solid transparent;
+      border-radius: .5rem;
+      background: transparent;
+      color: var(--muted);
+      font-size: .86rem;
+      font-weight: 660;
+      text-align: left;
+      line-height: 1.3;
+    }
+    .step-tabs button:hover { background: #dbe8de; color: #16241d; }
+    .step-tabs button[aria-selected="true"] {
+      background: var(--paper);
+      border-color: var(--rule);
+      color: var(--green);
+      box-shadow: 0 2px 5px rgba(21, 81, 59, .08);
+    }
+    .step-num { display: block; font: 700 .72rem/1.2 var(--mono); opacity: .78; margin-bottom: 2px; }
+    .step-panel { padding: 1.35rem; }
+    .step-head {
+      display: flex; flex-wrap: wrap; align-items: flex-start;
+      justify-content: space-between; gap: .8rem 1.5rem; margin-bottom: 1rem;
+    }
+    .step-copy { flex: 1 1 24rem; }
+    .step-copy p { color: var(--muted); margin-bottom: .6rem; }
+    .step-links { display: flex; flex-wrap: wrap; gap: .8rem; font-size: .88rem; font-weight: 620; }
+    .step-controls { display: flex; gap: .5rem; align-items: center; }
+    .step-controls button {
+      min-height: 38px; padding: .35rem .8rem; border-radius: .45rem;
+      border: 1px solid var(--rule); background: var(--paper); color: var(--green);
+      font-size: .84rem; font-weight: 660;
+    }
+    .step-controls button:hover:not(:disabled) { background: var(--green-soft); }
+    .step-controls button:disabled { opacity: .45; cursor: not-allowed; }
+    .review-note {
+      margin-top: 1rem; padding: .85rem 1rem; border-left: 3px solid var(--green);
+      background: var(--green-soft); border-radius: 0 .45rem .45rem 0;
+      font-size: .92rem; color: #22322a;
+    }
+
+    details { border: 1px solid var(--rule); border-radius: .5rem; background: var(--paper); margin: .65rem 0; }
+    summary { cursor: pointer; padding: .85rem 1rem; font-weight: 640; color: var(--green); }
     .body { padding: .1rem 1rem 1rem; }
     .body > :last-child { margin-bottom: 0; }
-    dt { color: var(--green); font-weight: 640; }
-    dd { margin: .1rem 0 1rem; max-width: 46em; }
-    pre { overflow: auto; padding: .8rem; background: #ecf2e9; border-radius: .3rem; }
-    footer { border-top: 1px solid var(--rule); padding-block: 1.2rem 1.8rem; color: var(--muted); font-size: .92rem; }
+    dt { color: var(--green); font-weight: 680; }
+    dd { margin: .15rem 0 1.05rem; max-width: 50em; color: var(--muted); }
+    pre { overflow: auto; padding: .85rem; background: #ecf2e9; border-radius: .35rem; font-size: .86rem; }
+    footer {
+      border-top: 1px solid var(--rule);
+      padding-block: 1.25rem 2rem;
+      color: var(--muted);
+      font-size: .9rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: .65rem 1.5rem;
+      align-items: center;
+    }
+    footer p { margin: 0; }
+    .foot-nav { display: flex; flex-wrap: wrap; gap: .4rem .85rem; font-weight: 600; }
+    .foot-nav a { text-decoration: none; }
+    .foot-nav a:hover { text-decoration: underline; }
+
+    @media (max-width: 780px) {
+      .step-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .step-panel { padding: 1rem; }
+    }
+    @media (max-width: 480px) {
+      .step-tabs { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
   <header>
-    <p>DRA Vision 案头</p>
-    <a href="https://github.com/iTao-AI/decision-research-agent/releases/tag/v0.2.2">v0.2.2 发布</a>
+    <a class="brand" href="./">
+      <span class="brand-mark">D</span>
+      <span data-i18n="brand_name">DRA Vision 案头</span>
+    </a>
+    <nav class="header-nav" aria-label="Primary links">
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button type="button" data-lang="zh" aria-pressed="true">中文</button>
+        <button type="button" data-lang="en" aria-pressed="false">EN</button>
+      </div>
+      <a href="https://github.com/iTao-AI/decision-research-agent/releases/tag/v0.2.2" data-i18n="nav_release">v0.2.2 发布</a>
+      <a href="https://github.com/iTao-AI/decision-research-agent">GitHub ↗</a>
+      <a id="top-portfolio" href="https://itao-ai.github.io/my-website/#experience"><span data-i18n="nav_portfolio">作品集</span> ↗</a>
+    </nav>
   </header>
   <main>
-    <h1>从一段现场记录，推进下一项业务决定</h1>
-    <p class="lead">DRA 是面向 FDE 的 Decision Copilot。在项目案头组织证据与访谈，等新材料到手后回看哪些判断改变，再把有依据的建议写进人工工作稿。</p>
-    <nav aria-label="导览">
-      <a href="#workflow">看一次业务调查</a>
-      <a href="#try">本机试用</a>
-      <a href="https://github.com/iTao-AI/decision-research-agent">查看源码</a>
+    <p class="kicker" data-i18n="kicker">DRA / INTERACTIVE WALKTHROUGH · V0.2.2</p>
+    <h1 data-i18n="hero_title">从一段现场记录，推进下一项业务决定</h1>
+    <p class="lead" data-i18n="hero_lead">DRA 是面向 FDE 的 Decision Copilot。在项目案头组织证据与访谈，等新材料到手后回看哪些判断改变，再把有依据的建议写进人工工作稿。</p>
+    <nav class="cta-nav" aria-label="导览">
+      <a class="primary-cta" href="#workflow" data-i18n="cta_walkthrough">逐步体验业务调查</a>
+      <a href="#try" data-i18n="cta_local">本机试用</a>
+      <a href="https://github.com/iTao-AI/decision-research-agent" data-i18n="cta_source">查看源码</a>
     </nav>
     <figure>
-      <a href="assets/evolved.png">
+      <p class="capture-badge" data-i18n="hero_badge">本地实跑案头实拍 · 点击下方步骤切换完整调查过程</p>
+      <a href="assets/evolved.png" target="_blank" rel="noopener">
         <img src="assets/evolved.png" width="1440" height="980" alt="新版案头的补件候选调整了下一次验证门槛，左栏有两份获授权的材料。">
       </a>
-      <figcaption>本地案头实拍。发票试跑使用合成业务记录，脉络候选由真实模型生成，确认与存稿由操作者完成。</figcaption>
+      <figcaption data-i18n="hero_caption">本地案头实拍（静态截图，点击可查看原图）。发票试跑使用合成业务记录，脉络候选由真实模型生成，确认与存稿由操作者完成。</figcaption>
     </figure>
+
     <section id="workflow">
-      <h2>绿灯能让发票退出人工复核吗？</h2>
-      <p>英国应收组在内测看板里看到三张绿单。一张旧发票在付款截图出现后变绿，但截图没有票号。接口同事怀疑事件重放，应收同事认为客户可能确实付了旧票。组长要决定下一步如何验证。</p>
-      <details>
-        <summary>首件与业务脉络</summary>
-        <div class="body">
-          <p>从一段交班记录创建项目。找到要决定的事，列出需要区分的解释，并标明三张样本绿单的实际证据缺口。</p>
-          <figure>
-            <a href="assets/discovery.png">
-              <img src="assets/discovery.png" width="1440" height="980" alt="从一份入库记录得到业务脉络候选，首问是正式调整前需要核对什么。" loading="lazy">
-            </a>
-          </figure>
-          <p><a href="initial.txt">打开合成首件原文</a></p>
+      <h2 data-i18n="wf_title">绿灯能让发票退出人工复核吗？</h2>
+      <p data-i18n="wf_lead">英国应收组在内测看板里看到三张绿单。一张旧发票在付款截图出现后变绿，但截图没有票号。接口同事怀疑事件重放，应收同事认为客户可能确实付了旧票。组长要决定下一步如何验证。</p>
+
+      <div class="storyboard">
+        <div class="step-tabs" role="tablist" aria-label="业务调查步骤">
+          <button type="button" role="tab" id="tab-0" aria-selected="true" data-step="0">
+            <span class="step-num">01</span>
+            <span data-i18n="step0_tab">首件与业务脉络</span>
+          </button>
+          <button type="button" role="tab" id="tab-1" aria-selected="false" data-step="1">
+            <span class="step-num">02</span>
+            <span data-i18n="step1_tab">分角色访谈计划</span>
+          </button>
+          <button type="button" role="tab" id="tab-2" aria-selected="false" data-step="2">
+            <span class="step-num">03</span>
+            <span data-i18n="step2_tab">补件改变判断</span>
+          </button>
+          <button type="button" role="tab" id="tab-3" aria-selected="false" data-step="3">
+            <span class="step-num">04</span>
+            <span data-i18n="step3_tab">机会诊断与交接稿</span>
+          </button>
         </div>
-      </details>
-      <details>
-        <summary>把证据缺口变成分角色访谈</summary>
-        <div class="body">
-          <p>请接口同事给出事件 ID 和发票状态变化。请应收组长提供能把同一笔到账、付款应用及汇款通知连起来的底稿。</p>
+
+        <div class="step-panel" id="step-panel">
+          <div class="step-head">
+            <div class="step-copy">
+              <h3 id="step-heading"></h3>
+              <p id="step-desc"></p>
+              <div class="step-links" id="step-links"></div>
+            </div>
+            <div class="step-controls">
+              <button type="button" id="prev-step" data-i18n="btn_prev">上一步</button>
+              <button type="button" id="next-step" data-i18n="btn_next">下一步</button>
+            </div>
+          </div>
           <figure>
-            <a href="assets/interviews.png">
-              <img src="assets/interviews.png" width="1440" height="980" alt="访谈页列出给组长和接口同事的不同问题，每条可查看出处。" loading="lazy">
+            <a id="step-img-link" href="assets/discovery.png" target="_blank" rel="noopener">
+              <img id="step-img" src="assets/discovery.png" width="1440" height="980" alt="">
             </a>
-          </figure>
-        </div>
-      </details>
-      <details id="evidence">
-        <summary>补件改变判断，沿引文回到原证</summary>
-        <div class="body">
-          <p>新记录显示，A-17 的两次投递只对应一次状态变化。同一笔款被应用到 A-17，而汇款通知实际指定了 A-26。另一张站外补录仍缺凭证，组长只同意在内测副本做对照。</p>
-          <figure>
-            <a href="assets/evidence.png">
-              <img src="assets/evidence.png" width="1440" height="980" alt="原文聚光显示补件的精确版本，案头同时保留待核事项与审批范围。" loading="lazy">
-            </a>
-          </figure>
-          <p><a href="followup.txt">打开合成补件原文</a></p>
-        </div>
-      </details>
-      <details id="handoff">
-        <summary>进入机会诊断，编辑并交接工作稿</summary>
-        <div class="body">
-          <p>把一项可检验的假设带进机会诊断。操作者先确认哪些条件和审批仍待核，再保存或复制自己的工作稿。同一项目重开后可接着回读。</p>
-          <figure>
-            <a href="assets/draft.png">
-              <img src="assets/draft.png" width="1440" height="980" alt="机会诊断与已保存工作稿同时可见，操作者可回查出处、保存并复制当前稿件。" loading="lazy">
-            </a>
+            <figcaption id="step-caption"></figcaption>
           </figure>
         </div>
-      </details>
-      <p>独立评阅发现补件候选多写了一份缺失凭证，也把发现错配写成已经拦截。操作者先回查原文再决定交接内容。<a href="https://github.com/iTao-AI/decision-research-agent/blob/v0.2.2/docs/evidence/fieldwork-vision-release.md">查看实测结果与证据</a></p>
+      </div>
+
+      <p class="review-note" id="review-note">
+        独立评阅发现补件候选多写了一份缺失凭证，也把发现错配写成已经拦截。操作者先回查原文再决定交接内容。<a href="https://github.com/iTao-AI/decision-research-agent/blob/v0.2.2/docs/evidence/fieldwork-vision-release.md">查看实测结果与证据 ↗</a>
+      </p>
     </section>
+
     <section id="try">
-      <h2>在本机使用新版案头</h2>
-      <p>用自己的记录试跑时，先在本机收件、核对原证并编辑工作稿。启动 Agent 时，按需配置模型和逐份授予材料版本。公开研究需要分别配置和确认。</p>
+      <h2 data-i18n="try_title">在本机使用新版案头</h2>
+      <p data-i18n="try_lead">用自己的记录试跑时，先在本机收件、核对原证并编辑工作稿。启动 Agent 时，按需配置模型和逐份授予材料版本。公开研究需要分别配置和确认。</p>
       <details>
-        <summary>查看启动命令</summary>
+        <summary data-i18n="try_summary">查看启动命令</summary>
         <div class="body">
-          <p>从发布源码根目录运行。需要 Python 3.11 及 Node.js 22.22.2+（22.x）或 24.15.0+（24.x）。</p>
+          <p data-i18n="try_req">从发布源码根目录运行。需要 Python 3.11 及 Node.js 22.22.2+（22.x）或 24.15.0+（24.x）。</p>
           <pre><code>python3.11 -m venv .venv
 . .venv/bin/activate
 python -m pip install --no-deps -r constraints.txt
@@ -131,24 +275,269 @@ npm --prefix frontend ci
 npm --prefix frontend run build
 PYTHON_DOTENV_DISABLED=1 LANGSMITH_TRACING=false LANGCHAIN_TRACING_V2=false \
   python -m fieldwork.web --mode replay --root output/vision-desk --port 7287</code></pre>
-          <p><a href="http://127.0.0.1:7287/desk?view=local">打开本地案头</a> · <a href="https://github.com/iTao-AI/decision-research-agent/blob/v0.2.2/docs/operations/desk-vision-v4.md">完整运行指南</a></p>
+          <p id="try-links"><a href="http://127.0.0.1:7287/desk?view=local">打开本地案头</a> · <a href="https://github.com/iTao-AI/decision-research-agent/blob/v0.2.2/docs/operations/desk-vision-v4.md">完整运行指南 ↗</a></p>
         </div>
       </details>
     </section>
+
     <section id="scope">
-      <h2>产品范围与研发</h2>
+      <h2 data-i18n="scope_title">产品范围与研发</h2>
       <dl>
-        <dt>已实现</dt>
-        <dd>本地收件、证据回读、业务发现、分角色访谈、补件研判、机会诊断与人工工作稿。MKE 负责本地 PDF 证据。按需确认公开问题后可调用原有 Decision Research。</dd>
-        <dt>长期方向</dt>
-        <dd>更早发现值得推进的业务决定，并在交付与反馈中持续积累上下文。需求分期、ROI、委派、上线实绩与跨项目学习目前在概念演示中。</dd>
-        <dt>AI Native 研发</dt>
-        <dd>Gemini 主导 Vision 前端体验和实现，Codex 负责工程集成和验证。项目负责人确定产品方向与阶段取舍。研发证据覆盖真实模型运行、独立判断评分和浏览器交接。<a href="https://github.com/iTao-AI/decision-research-agent/blob/v0.2.2/docs/development/ai-assisted-engineering.md#vision-desk-delivery">研发过程</a></dd>
+        <dt data-i18n="scope_shipped_dt">已实现</dt>
+        <dd data-i18n="scope_shipped_dd">本地收件、证据回读、业务发现、分角色访谈、补件研判、机会诊断与人工工作稿。MKE 负责本地 PDF 证据。按需确认公开问题后可调用原有 Decision Research。</dd>
+        <dt data-i18n="scope_future_dt">长期方向</dt>
+        <dd data-i18n="scope_future_dd">更早发现值得推进的业务决定，并在交付与反馈中持续积累上下文。需求分期、ROI、委派、上线实绩与跨项目学习目前在概念演示中。</dd>
+        <dt data-i18n="scope_ainative_dt">AI Native 研发</dt>
+        <dd id="scope-ainative-dd">项目负责人定义业务问题、架构边界、评测门槛与阶段取舍，编排 Gemini、Codex 与 Claude Code 协同完成前端体验、工程集成与独立复核。研发证据覆盖真实模型运行、独立判断评分和浏览器交接。<a href="https://github.com/iTao-AI/decision-research-agent/blob/v0.2.2/docs/development/ai-assisted-engineering.md#vision-desk-delivery">研发过程 ↗</a></dd>
       </dl>
     </section>
   </main>
   <footer>
-    <p>这是静态导览。<a href="https://itao-ai.github.io/decision-research-agent/examples/fieldwork/diagnosis-demo/">继续查看原工坊走查</a> · <a href="https://github.com/iTao-AI/decision-research-agent/blob/v0.2.2/docs/prd.md">阅读产品介绍</a></p>
+    <p id="foot-note">静态案例导览 · <a id="link-diagnosis" href="../diagnosis-demo/">查看原工坊走查</a> · <a href="https://github.com/iTao-AI/decision-research-agent/blob/v0.2.2/docs/prd.md">阅读产品介绍 ↗</a></p>
+    <nav class="foot-nav" aria-label="作品集导航">
+      <a id="link-portfolio" href="https://itao-ai.github.io/my-website/#experience" data-i18n="foot_portfolio">返回作品集</a>
+      <a id="link-mke" href="https://itao-ai.github.io/multimodal-knowledge-engine/">MKE</a>
+      <a id="link-nv" href="https://itao-ai.github.io/night-voyager/">Night Voyager</a>
+    </nav>
   </footer>
+  <script>
+    (() => {
+      const steps = [
+        {
+          id: "discovery",
+          img: "assets/discovery.png",
+          file: "initial.txt",
+          zh: {
+            heading: "01 · 首件与业务脉络",
+            desc: "从一段交班记录创建项目。找到要决定的事，列出需要区分的竞争解释，并标明三张样本绿单的实际证据缺口。",
+            caption: "从一份入库记录得到业务脉络候选，首问是正式调整前需要核对什么。",
+            fileLabel: "打开合成首件原文 ↗"
+          },
+          en: {
+            heading: "01 · Initial Intake & Business Context",
+            desc: "Create a project from a single shift-handoff note. Frame the decision, surface competing explanations, and mark the exact evidence gaps across the three sample green invoices.",
+            caption: "Initial discovery desk generated from one intake note, framing what must be verified before changing review rules.",
+            fileLabel: "Open synthetic initial note ↗"
+          }
+        },
+        {
+          id: "interviews",
+          img: "assets/interviews.png",
+          file: null,
+          zh: {
+            heading: "02 · 把证据缺口变成分角色访谈",
+            desc: "请接口同事给出事件 ID 和发票状态变化；请应收组长提供能把同一笔到账、付款应用及汇款通知连起来的底稿。",
+            caption: "访谈页列出给应收组长与接口同事的不同问题，每条问题均可追溯出处。",
+            fileLabel: null
+          },
+          en: {
+            heading: "02 · Turn Evidence Gaps into Role-Specific Interviews",
+            desc: "Ask the integration engineer for event IDs and invoice state transitions; ask the AR lead for records linking the incoming transfer, payment application, and customer remittance advice.",
+            caption: "Interview plan separates questions by stakeholder role, with every question linked back to its source gap.",
+            fileLabel: null
+          }
+        },
+        {
+          id: "evidence",
+          img: "assets/evidence.png",
+          file: "followup.txt",
+          zh: {
+            heading: "03 · 补件改变判断，沿引文回到原证",
+            desc: "新记录显示，A-17 的两次投递只对应一次状态变化；同一笔 £2,000 被应用到 A-17，而客户汇款通知实际指定了 A-26。另一张站外补录仍缺凭证，组长只同意在内测副本做对照。",
+            caption: "原文聚光显示补件的精确版本，案头同时保留待核事项与审批范围。",
+            fileLabel: "打开合成补件原文 ↗"
+          },
+          en: {
+            heading: "03 · Follow-Up Evidence Revises Judgment",
+            desc: "Follow-up records show A-17 had only one state transition. The same £2,000 was applied to A-17 while the customer's remittance advice named A-26. One off-platform entry still lacks proof, so the AR lead approves sandbox rule comparison only—live invoices stay under manual review.",
+            caption: "Source spotlight highlights the exact follow-up version while keeping open verification items and approval scope visible.",
+            fileLabel: "Open synthetic follow-up note ↗"
+          }
+        },
+        {
+          id: "handoff",
+          img: "assets/draft.png",
+          file: null,
+          zh: {
+            heading: "04 · 进入机会诊断，编辑并交接工作稿",
+            desc: "把一项可检验的假设带进机会诊断。操作者先确认哪些条件和审批仍待核，再保存或复制自己的工作稿。同一项目重开后可接着回读。",
+            caption: "机会诊断与已保存工作稿同时可见，操作者可回查出处、保存并复制当前稿件。",
+            fileLabel: null
+          },
+          en: {
+            heading: "04 · Opportunity Diagnosis & Human-Edited Handoff",
+            desc: "Carry a testable hypothesis into opportunity diagnosis. The operator verifies remaining conditions and approvals, then edits, saves, or copies the handoff draft—reopening the project later preserves full state.",
+            caption: "Opportunity diagnosis and saved working draft side by side, ready for source verification and handoff.",
+            fileLabel: null
+          }
+        }
+      ];
+
+      // Preload all 4 step screenshots immediately to prevent blank flash on switch
+      steps.forEach((s) => { const im = new Image(); im.src = s.img; });
+
+      const dict = {
+        zh: {
+          htmlLang: "zh-CN",
+          title: "DRA Vision 案头 · 面向 FDE 的 Decision Copilot",
+          brand_name: "DRA Vision 案头",
+          nav_release: "v0.2.2 发布",
+          nav_portfolio: "作品集",
+          kicker: "DRA / INTERACTIVE WALKTHROUGH · V0.2.2",
+          hero_title: "从一段现场记录，推进下一项业务决定",
+          hero_lead: "DRA 是面向 FDE 的 Decision Copilot。在项目案头组织证据与访谈，等新材料到手后回看哪些判断改变，再把有依据的建议写进人工工作稿。",
+          cta_walkthrough: "逐步体验业务调查",
+          cta_local: "本机试用",
+          cta_source: "查看源码",
+          hero_badge: "本地实跑案头实拍 · 点击下方步骤切换完整调查过程",
+          hero_caption: "本地案头实拍（静态截图，点击可查看原图）。发票试跑使用合成业务记录，脉络候选由真实模型生成，确认与存稿由操作者完成。",
+          wf_title: "绿灯能让发票退出人工复核吗？",
+          wf_lead: "英国应收组在内测看板里看到三张绿单。一张旧发票在付款截图出现后变绿，但截图没有票号。接口同事怀疑事件重放，应收同事认为客户可能确实付了旧票。组长要决定下一步如何验证。",
+          step0_tab: "首件与业务脉络",
+          step1_tab: "分角色访谈计划",
+          step2_tab: "补件改变判断",
+          step3_tab: "机会诊断与交接稿",
+          btn_prev: "上一步",
+          btn_next: "下一步",
+          reviewHtml: '独立评阅发现补件候选多写了一份缺失凭证，也把发现错配写成已经拦截。操作者先回查原文再决定交接内容。<a href="https://github.com/iTao-AI/decision-research-agent/blob/v0.2.2/docs/evidence/fieldwork-vision-release.md">查看实测结果与证据 ↗</a>',
+          try_title: "在本机使用新版案头",
+          try_lead: "用自己的记录试跑时，先在本机收件、核对原证并编辑工作稿。启动 Agent 时，按需配置模型和逐份授予材料版本。公开研究需要分别配置和确认。",
+          try_summary: "查看启动命令",
+          try_req: "从发布源码根目录运行。需要 Python 3.11 及 Node.js 22.22.2+（22.x）或 24.15.0+（24.x）。",
+          tryLinksHtml: '<a href="http://127.0.0.1:7287/desk?view=local">打开本地案头</a> · <a href="https://github.com/iTao-AI/decision-research-agent/blob/v0.2.2/docs/operations/desk-vision-v4.md">完整运行指南 ↗</a>',
+          scope_title: "产品范围与研发",
+          scope_shipped_dt: "已实现",
+          scope_shipped_dd: "本地收件、证据回读、业务发现、分角色访谈、补件研判、机会诊断与人工工作稿。MKE 负责本地 PDF 证据。按需确认公开问题后可调用原有 Decision Research。",
+          scope_future_dt: "长期方向",
+          scope_future_dd: "更早发现值得推进的业务决定，并在交付与反馈中持续积累上下文。需求分期、ROI、委派、上线实绩与跨项目学习目前在概念演示中。",
+          scope_ainative_dt: "AI Native 研发",
+          ainativeHtml: '项目负责人定义业务问题、架构边界、评测门槛与阶段取舍，编排 Gemini、Codex 与 Claude Code 协同完成前端体验、工程集成与独立复核。研发证据覆盖真实模型运行、独立判断评分和浏览器交接。<a href="https://github.com/iTao-AI/decision-research-agent/blob/v0.2.2/docs/development/ai-assisted-engineering.md#vision-desk-delivery">研发过程 ↗</a>',
+          footHtml: (diagHref) => '静态案例导览 · <a id="link-diagnosis" href="' + diagHref + '">查看原工坊走查</a> · <a href="https://github.com/iTao-AI/decision-research-agent/blob/v0.2.2/docs/prd.md">阅读产品介绍 ↗</a>',
+          foot_portfolio: "返回作品集"
+        },
+        en: {
+          htmlLang: "en",
+          title: "DRA Vision Desk · Decision Copilot for FDEs",
+          brand_name: "DRA Vision Desk",
+          nav_release: "v0.2.2 Release",
+          nav_portfolio: "Portfolio",
+          kicker: "DRA / INTERACTIVE WALKTHROUGH · V0.2.2",
+          hero_title: "From one field note to the next verified business decision",
+          hero_lead: "DRA is an evidence-grounded Decision Copilot for Forward Deployed Engineers. Organize intake notes and stakeholder interviews on one desk, re-evaluate judgments when follow-up evidence arrives, and save human-reviewed handoff drafts.",
+          cta_walkthrough: "Walk through the investigation",
+          cta_local: "Run locally",
+          cta_source: "View source",
+          hero_badge: "Real Local Desk Capture · Use the interactive steps below to follow the investigation",
+          hero_caption: "Real local desk capture (click image to open full resolution). The invoice pilot uses synthetic records; discovery candidates were generated by a live model while verification and draft saving remain human-owned.",
+          wf_title: "Can a green dashboard skip manual invoice review?",
+          wf_lead: "A UK accounts-receivable team sees three green invoices on an internal pilot dashboard. An older invoice turned green after a payment screenshot arrived with no invoice number. Integration suspects an event replay; AR suspects the customer paid the old invoice. The lead must decide what to verify next.",
+          step0_tab: "Initial Intake",
+          step1_tab: "Role Interviews",
+          step2_tab: "Follow-Up Revision",
+          step3_tab: "Diagnosis & Handoff",
+          btn_prev: "Previous",
+          btn_next: "Next",
+          reviewHtml: 'Independent review caught that the follow-up candidate over-counted a missing proof and phrased the mismatch as already blocked. Operators verify source text before finalizing handoff. <a href="https://github.com/iTao-AI/decision-research-agent/blob/v0.2.2/docs/evidence/fieldwork-vision-release.md">Read live evaluation & evidence ↗</a>',
+          try_title: "Run Vision Desk locally",
+          try_lead: "To try your own notes, start with local intake, source readback, and draft editing. Configure models and grant material versions per file when enabling agent assistance; public web research requires explicit confirmation.",
+          try_summary: "Show local launch commands",
+          try_req: "Run from the release source root. Requires Python 3.11 and Node.js 22.22.2+ (22.x) or 24.15.0+ (24.x).",
+          tryLinksHtml: '<a href="http://127.0.0.1:7287/desk?view=local">Open local desk</a> · <a href="https://github.com/iTao-AI/decision-research-agent/blob/v0.2.2/docs/operations/desk-vision-v4.md">Full runbook ↗</a>',
+          scope_title: "Product Scope & AI-Native Delivery",
+          scope_shipped_dt: "Shipped",
+          scope_shipped_dd: "Local intake, source readback, discovery context, role-specific interviews, follow-up re-evaluation, opportunity diagnosis, and human-edited handoff drafts. MKE provides local PDF evidence; public Decision Research runs only on explicit confirmation.",
+          scope_future_dt: "Longer-Term Direction",
+          scope_future_dd: "Earlier discovery of high-value decisions and continuous context accumulation across delivery and feedback. Phasing, ROI, delegation, and cross-project learning remain conceptual.",
+          scope_ainative_dt: "AI-Native Engineering",
+          ainativeHtml: 'The project owner defines business framing, architecture boundaries, evaluation gates, and stage trade-offs—orchestrating Gemini, Codex, and Claude Code for frontend experience, engineering integration, and independent review. <a href="https://github.com/iTao-AI/decision-research-agent/blob/v0.2.2/docs/development/ai-assisted-engineering.md#vision-desk-delivery">Delivery record ↗</a>',
+          footHtml: (diagHref) => 'Static case walkthrough · <a id="link-diagnosis" href="' + diagHref + '">Earlier workshop diagnosis demo</a> · <a href="https://github.com/iTao-AI/decision-research-agent/blob/v0.2.2/docs/prd.md">Read PRD ↗</a>',
+          foot_portfolio: "Back to Portfolio"
+        }
+      };
+
+      let currentLang = "zh";
+      let currentStep = 0;
+
+      const byId = (id) => document.getElementById(id);
+      const tabButtons = document.querySelectorAll("[data-step]");
+      const langButtons = document.querySelectorAll("[data-lang]");
+
+      function renderStep() {
+        const s = steps[currentStep];
+        const copy = s[currentLang];
+        tabButtons.forEach((btn, idx) => {
+          btn.setAttribute("aria-selected", String(idx === currentStep));
+        });
+        byId("step-heading").textContent = copy.heading;
+        byId("step-desc").textContent = copy.desc;
+        byId("step-img").src = s.img;
+        byId("step-img").alt = copy.caption;
+        byId("step-img-link").href = s.img;
+        byId("step-caption").textContent = copy.caption;
+        const linksEl = byId("step-links");
+        linksEl.innerHTML = s.file
+          ? '<a href="' + s.file + '" target="_blank" rel="noopener">' + copy.fileLabel + "</a>"
+          : "";
+        byId("prev-step").disabled = currentStep === 0;
+        byId("next-step").disabled = currentStep === steps.length - 1;
+      }
+
+      function applyLang(lang, updateUrl) {
+        currentLang = lang === "en" ? "en" : "zh";
+        const d = dict[currentLang];
+        const suffix = currentLang === "en" ? "?lang=en" : "";
+        document.documentElement.lang = d.htmlLang;
+        document.title = d.title;
+        langButtons.forEach((btn) => {
+          btn.setAttribute("aria-pressed", String(btn.dataset.lang === currentLang));
+        });
+        document.querySelectorAll("[data-i18n]").forEach((el) => {
+          const key = el.dataset.i18n;
+          if (d[key]) el.textContent = d[key];
+        });
+        byId("review-note").innerHTML = d.reviewHtml;
+        byId("try-links").innerHTML = d.tryLinksHtml;
+        byId("scope-ainative-dd").innerHTML = d.ainativeHtml;
+        const diagBase = "../diagnosis-demo/";
+        byId("foot-note").innerHTML = d.footHtml(diagBase + suffix);
+        byId("top-portfolio").href = "https://itao-ai.github.io/my-website/" + suffix + "#experience";
+        byId("link-portfolio").href = "https://itao-ai.github.io/my-website/" + suffix + "#experience";
+        byId("link-mke").href = "https://itao-ai.github.io/multimodal-knowledge-engine/" + suffix;
+        byId("link-nv").href = "https://itao-ai.github.io/night-voyager/" + suffix;
+        renderStep();
+
+        if (updateUrl && window.history && window.history.replaceState) {
+          const url = new URL(window.location.href);
+          if (currentLang === "en") url.searchParams.set("lang", "en");
+          else url.searchParams.delete("lang");
+          window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+        }
+      }
+
+      tabButtons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          currentStep = Number(btn.dataset.step);
+          renderStep();
+        });
+      });
+      byId("prev-step").addEventListener("click", () => {
+        if (currentStep > 0) { currentStep -= 1; renderStep(); }
+      });
+      byId("next-step").addEventListener("click", () => {
+        if (currentStep < steps.length - 1) { currentStep += 1; renderStep(); }
+      });
+      langButtons.forEach((btn) => {
+        btn.addEventListener("click", () => applyLang(btn.dataset.lang, true));
+      });
+
+      const hash = window.location.hash.slice(1);
+      if (hash === "evidence") currentStep = 2;
+      else if (hash === "handoff") currentStep = 3;
+      else if (hash === "interviews") currentStep = 1;
+
+      const params = new URLSearchParams(window.location.search);
+      applyLang(params.get("lang") === "en" ? "en" : "zh", false);
+    })();
+  </script>
 </body>
 </html>

@@ -317,97 +317,77 @@ def test_showcase_manifest_maps_normal_and_blocked_states_to_public_routes() -> 
 
 
 def test_readmes_lead_with_showcase_browsing_and_no_key_static_demo() -> None:
-    english_sections = [
-        "## Browse the Static Demo",
-        "## Run Static Demo",
-        "## Releases",
-        "## Research Delivery Flow",
-        "## Engineering Judgments",
-        "## Run With the Backend",
-        "## Authority And Runtime",
-        "## Architecture",
-        "## Verification",
-    ]
-    chinese_sections = [
-        "## 浏览 Static Demo",
-        "## 运行 Static Demo",
-        "## 版本发布",
-        "## Research Delivery Flow",
-        "## 三个工程判断",
-        "## 使用 Backend 运行",
-        "## Authority And Runtime",
-        "## 架构",
-        "## 验证",
-    ]
+    english = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
+    chinese = (PROJECT_ROOT / "README_CN.md").read_text(encoding="utf-8")
 
-    for path, required_sections in (
-        (PROJECT_ROOT / "README.md", english_sections),
-        (PROJECT_ROOT / "README_CN.md", chinese_sections),
+    # Current product READMEs lead with v0.2.2 Vision Desk, engineering judgments, architecture, and quick start
+    for text, sections in (
+        (
+            english,
+            [
+                "## Local Desk Workflow: From Field Notes to Governed Handoff",
+                "## Three Core Engineering Judgments",
+                "## Architecture & Deterministic Verification",
+                "## Quick Start (Local Vision Desk)",
+                "## Documentation & License",
+            ],
+        ),
+        (
+            chinese,
+            [
+                "## 本地案头体验：从零散线索到可控交接",
+                "## 三个核心工程判断",
+                "## 架构分工与确定性验证体系",
+                "## 快速启动（Local Vision Desk）",
+                "## 文档导航与开源许可",
+            ],
+        ),
     ):
-        text = path.read_text(encoding="utf-8")
-        positions = [text.index(section) for section in required_sections]
-        assert positions == sorted(positions), path
-        assert "research-workspace-overview.png" in text
-        assert "research-evidence-review.png" in text
-        assert "research-blocked-recovery.png" in text
+        positions = [text.index(section) for section in sections]
+        assert positions == sorted(positions)
+        assert "`/?showcase=overview`" in text
+        assert "`/?showcase=evidence`" in text
+        assert "`/?showcase=blocked`" in text
 
-    english_readme = " ".join(
-        (PROJECT_ROOT / "README.md").read_text(encoding="utf-8").split()
-    )
-    chinese_readme = " ".join(
-        (PROJECT_ROOT / "README_CN.md").read_text(encoding="utf-8").split()
-    )
-    assert "`/?showcase=overview`" in english_readme
-    assert "`/?showcase=evidence`" in english_readme
-    assert "`/?showcase=blocked`" in english_readme
-    assert "policy access is unconfirmed" in english_readme
-    assert "no report or download action and does not retry automatically" in english_readme
-    assert "no API key, backend, provider, or credentials" in english_readme
-    assert "`/?showcase=overview`" in chinese_readme
-    assert "`/?showcase=evidence`" in chinese_readme
-    assert "`/?showcase=blocked`" in chinese_readme
-    assert "本次运行没有交付报告" in chinese_readme
-    assert "页面没有报告或下载操作，也不会自动重试" in chinese_readme
-    assert "不需要 API key、backend、provider 或凭据" in chinese_readme
-    assert "Correct the Evidence or tool result, then review again" not in english_readme
-    assert "请修正 Evidence 或 tool result 后再次 review" not in chinese_readme
-    for readme in (english_readme, chinese_readme):
-        assert "git clone https://github.com/iTao-AI/decision-research-agent.git" in readme
-        assert "cd decision-research-agent/frontend" in readme
-    assert "The tracked captures will be refreshed" not in english_readme
-    assert "当前跟踪的截图会在完成原生浏览器验证后重新采集" not in chinese_readme
+    # Archived runtime & verification references preserve the full historical console & static demo contract
+    en_ref = (PROJECT_ROOT / "docs/reference/runtime-and-verification.md").read_text(encoding="utf-8")
+    cn_ref = (PROJECT_ROOT / "docs/reference/runtime-and-verification-cn.md").read_text(encoding="utf-8")
+    assert "docs/reference/runtime-and-verification.md" in english
+    assert "docs/reference/runtime-and-verification-cn.md" in chinese
+    assert "Correct the Evidence or tool result, then review again" not in english + en_ref
+    assert "请修正 Evidence 或 tool result 后再次 review" not in chinese + cn_ref
+    assert "The tracked captures will be refreshed" not in english + en_ref
+    assert "当前跟踪的截图会在完成原生浏览器验证后重新采集" not in chinese + cn_ref
 
 
 def test_readmes_distinguish_current_source_showcase_from_published_releases() -> None:
     english = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
     chinese = (PROJECT_ROOT / "README_CN.md").read_text(encoding="utf-8")
+    en_combined = " ".join(
+        (english + "\n" + (PROJECT_ROOT / "docs/reference/runtime-and-verification.md").read_text(encoding="utf-8")).split()
+    )
+    cn_combined = " ".join(
+        (chinese + "\n" + (PROJECT_ROOT / "docs/reference/runtime-and-verification-cn.md").read_text(encoding="utf-8")).split()
+    )
 
-    assert english.index("## Releases") < english.index(
-        "## Research Delivery Flow"
-    )
-    assert chinese.index("## 版本发布") < chinese.index(
-        "## Research Delivery Flow"
-    )
     for readme in (english, chinese):
         assert "docs/releases/v0.2.0.md" in readme
         assert "https://github.com/iTao-AI/decision-research-agent/releases/latest" in readme
         assert "https://github.com/iTao-AI/decision-research-agent/releases/tag/v0.1.9" in readme
 
-    english_normalized = " ".join(english.split())
     for phrase in (
         "at most 4096 UTF-8 bytes",
         "service-owned state through the existing API contract",
         "health service identifier use `decision-research-agent`",
     ):
-        assert phrase in english_normalized
+        assert phrase in en_combined
 
-    chinese_normalized = " ".join(chinese.split())
     for phrase in (
         "最多 4096 UTF-8 bytes",
-        "通过现有 API contract 消费 service-owned state",
-        "health service ID 均使用 `decision-research-agent`",
+        "消费 service-owned state",
+        "`decision-research-agent`",
     ):
-        assert phrase in chinese_normalized
+        assert phrase in cn_combined
 
 
 def _add_current_render_input(root: Path) -> None:

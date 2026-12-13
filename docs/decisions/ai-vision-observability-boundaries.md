@@ -2,13 +2,11 @@
 
 ## Status
 
-Accepted — **Revision 8** (synced with `main@ea8b340`;
-engineering-reviewed by Coco and formally approved by Tao and Aya on
-2026-12-09 — design-only merge; runtime implementation has **not** started and
-awaits explicit authorization from Tao, with Coco leading engineering
-implementation, Hajimi performing independent review, and Aya participating in
-phase value judgment and final acceptance). Current runtime behavior
-remains governed by
+Accepted — **Revision 8** (2026-12-09, design approval in PR #199,
+synced with `main@ea8b340`). The [platform trial](../evidence/ai-vision-phase0.md)
+and [ordinary Research evidence](../evidence/ai-vision-research.md) record
+subsequent local implementation and verification. Independent review and
+final product acceptance are separate. Runtime behavior remains governed by
 [Framework And Runtime Boundaries](framework-runtime-boundaries.md),
 [Fieldwork local authority and evidence](fieldwork-local-authority.md), and
 [Privacy-Safe Observation Contract](../reference/observation-contract.md).

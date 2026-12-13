@@ -1,0 +1,17 @@
+# Verified increment over the 97 release pins: Langfuse + 12 runtime packages.
+# Excludes the environment's pip installer.
+# Optional Python 3.11 overlay. Install alongside the complete release lock:
+# python -m pip install --no-deps -r constraints.txt -r requirements-observability.txt
+backoff==2.2.1
+googleapis-common-protos==1.76.0
+langfuse==5.3.0
+opentelemetry-api==1.46.1
+opentelemetry-exporter-http-transport==0.67b1
+opentelemetry-exporter-otlp-common==0.67b1
+opentelemetry-exporter-otlp-proto-common==1.46.1
+opentelemetry-exporter-otlp-proto-http==1.46.1
+opentelemetry-proto==1.46.1
+opentelemetry-sdk==1.46.1
+opentelemetry-semantic-conventions==0.67b1
+protobuf==7.37.0
+wrapt==2.5.2

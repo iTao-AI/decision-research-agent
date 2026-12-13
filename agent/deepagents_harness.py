@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import nullcontext
 from dataclasses import dataclass
 import json
 from pathlib import Path
@@ -152,26 +153,28 @@ class DeepAgentsHarness:
         if request.profile_id == "talent-hiring-signal":
             config["recursion_limit"] = talent_recursion_limit()
         try:
-            async for chunk in graph.astream(
-                {"messages": [{"role": "user", "content": content}]},
-                config=config,
-                context=runtime_context,
-                subgraphs=True,
-            ):
-                normalized = _normalize_classic_stream_chunk(chunk)
-                if normalized is None:
-                    continue
-                namespace, payload = normalized
-                if namespace:
-                    nested_handler = getattr(
-                        observer,
-                        "on_nested_stream_chunk",
-                        None,
-                    )
-                    if callable(nested_handler):
-                        nested_handler(namespace, payload)
-                else:
-                    observer.on_stream_chunk(payload)
+            scope = getattr(observer, "stream_scope", None)
+            with scope() if callable(scope) else nullcontext():
+                async for chunk in graph.astream(
+                    {"messages": [{"role": "user", "content": content}]},
+                    config=config,
+                    context=runtime_context,
+                    subgraphs=True,
+                ):
+                    normalized = _normalize_classic_stream_chunk(chunk)
+                    if normalized is None:
+                        continue
+                    namespace, payload = normalized
+                    if namespace:
+                        nested_handler = getattr(
+                            observer,
+                            "on_nested_stream_chunk",
+                            None,
+                        )
+                        if callable(nested_handler):
+                            nested_handler(namespace, payload)
+                    else:
+                        observer.on_stream_chunk(payload)
         except (
             ModelCallLimitExceededError,
             ToolCallLimitExceededError,

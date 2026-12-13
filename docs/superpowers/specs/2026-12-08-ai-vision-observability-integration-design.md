@@ -2,16 +2,14 @@
 
 ## Status
 
-Approved design — **Revision 8** (synced with `main@ea8b340`;
-engineering-reviewed by Coco and formally approved by Tao and Aya on
-2026-12-09 — see PR #199 final approval record; design-only merge,
-implementation has **not** started and awaits explicit authorization from Tao,
-with Coco leading engineering implementation, Hajimi performing independent
-review, and Aya participating in phase value judgment and final acceptance). This specification defines an
-opt-in, self-hosted observability and diagnostics integration with Ant AI
-Vision (`v0.6.1`, Apache 2.0). It does **not** claim that AI Vision
-integration is currently implemented, released, or present in `v0.2.2`. No
-runtime code, dependency lock, or hosted release is modified in this design PR.
+Approved design — **Revision 8** (2026-12-09, PR #199, synced with
+`main@ea8b340`). This specification defines an opt-in, self-hosted
+observability and diagnostics integration with Ant AI Vision (`v0.6.1`,
+Apache 2.0). The design PR did not modify runtime code, dependency locks
+or hosted releases. See the subsequent [platform trial](../../evidence/ai-vision-phase0.md)
+and [ordinary Research verification](../../evidence/ai-vision-research.md)
+for implementation status. These records do not imply a release or final
+product acceptance.
 
 ## 1. Goal, Incremental Value, And Non-Goals
 
@@ -328,9 +326,10 @@ Both dedicated Public Research and `fieldwork/diagnosis_runtime.py` must prove
 
 ## 5. Dependency Compatibility And Packaging Strategy
 
-- **Verified pin**: `langfuse==5.3.0` + 13 transitive packages (including
-  `opentelemetry-sdk==1.46.1`) coexists cleanly with all **97 release pins** in
-  `constraints.txt` on CPython `3.11.15`.
+- **Verified pin**: The CPython `3.11.15` implementation check found 13
+  additional runtime packages in total, including `langfuse==5.3.0` and
+  `opentelemetry-sdk==1.46.1`. All **97 release pins** in `constraints.txt`
+  are preserved. This runtime count excludes the installer.
 - **Packaging, Collection Safety, & Optional-Dependency CI**: Maintain a
   separate, reproducible optional lock (`requirements-observability.txt`) bound
   to `langfuse==5.3.0`; core DRA and default `Backend Tests` stay runnable

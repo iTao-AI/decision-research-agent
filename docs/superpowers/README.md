@@ -65,3 +65,9 @@ remain authoritative.
 
 The spec and plan are implementation records; current code, tests, ADRs,
 reference contracts, and the runbook remain authoritative.
+
+## A field question worth the next visit
+
+See the [local design](specs/2026-12-30-fieldwork-next-question-design.md) and
+[implementation and acceptance plan](plans/2026-12-30-fieldwork-next-question-implementation.md)
+for a second visit grounded in inspected records and an editable question.

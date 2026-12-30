@@ -366,6 +366,28 @@ def _mount_diagnosis(app, diagnosis, research, jobs):
     def get_project(project_id: str):
         return with_research_destination(diagnosis.view(_identifier(project_id)))
 
+    @app.get(base + "/visit")
+    def read_visit(project_id: str, request: Request):
+        return diagnosis.visits.read(_identifier(project_id), dict(request.query_params))
+
+    @app.put(base + "/visit")
+    async def save_visit(project_id: str, request: Request):
+        data = await _json(request, {"revision", "key", "selection", "words", "decision", "reason", "observation", "scope"},
+                           limit=64 * 1024)
+        return await run_in_threadpool(diagnosis.visits.save, _identifier(project_id), _identifier(data.get("key")), data)
+
+    @app.post(base + "/visit/preview")
+    async def preview_visit(project_id: str, request: Request):
+        data = await _json(request, {"revision", "selection", "observation"})
+        return await run_in_threadpool(diagnosis.visits.check, _identifier(project_id),
+                                       data.get("revision"), data.get("selection"), data.get("observation") or "")
+
+    @app.post(base + "/visit/check")
+    async def check_visit(project_id: str, request: Request):
+        data = await _json(request, {"revision", "selection"})
+        return await run_in_threadpool(diagnosis.visits.check, _identifier(project_id),
+                                       data.get("revision"), data.get("selection"))
+
     @app.post(base + "/materials", status_code=201)
     async def import_material(project_id: str, request: Request):
         data = await _json(request, {"title", "kind", "content", "replaces"}, limit=MAX_TEXT_BYTES * 6 + 4096)

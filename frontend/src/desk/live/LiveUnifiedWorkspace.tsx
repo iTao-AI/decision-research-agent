@@ -8,6 +8,7 @@ import {
 import { activeDiagnosis } from '../../fieldwork/diagnosisProposals';
 import { discoveryApi, DiscoveryApiError, generateKey } from './discoveryApi';
 import type { BusinessHypothesis, IntakeResponse, InterviewKit, WorldModelEnvelope } from './discoveryTypes';
+import { VisitPanel } from './VisitPanel';
 import { LiveDiscoveryCanvas } from './LiveDiscoveryCanvas';
 import { LiveEditorialCanvas } from './LiveEditorialCanvas';
 import { LiveIntakeView } from './LiveIntakeView';
@@ -21,7 +22,7 @@ import type { Citation, DiagnosisProject, DraftSummary, ProjectSummary, Proposal
 type DraftEdit = { base: Draft; text: string; sourceIds: string[]; proposalIds: string[] };
 type SynthesisIntent = Parameters<typeof discoveryApi.synthesizeWorldModel>[1];
 type ReviewChoices = { omitCandidateId?: boolean; reviewedManualEdits?: boolean; preserveManualInterviews?: boolean };
-type Surface = 'discovery' | 'interview' | 'diagnosis';
+type Surface = 'visit' | 'discovery' | 'interview' | 'diagnosis';
 
 export function LiveUnifiedWorkspace() {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
@@ -84,7 +85,9 @@ function LiveProjectDesk({ id, projects, loading, listError, missingLink, onRetr
   const [leftOpen, setLeftOpen] = useState(() => !compactDesk() || !id);
   const [rightOpen, setRightOpen] = useState(() => !compactDesk());
   const [rightTab, setRightTab] = useState<LiveRightTab>('partner');
-  const [activeTab, setActiveTab] = useState<Surface>('discovery');
+  const [tab, setActiveTab] = useState<Surface | null>(null);
+  const [visitDirty, setVisitDirty] = useState(false);
+  const activeTab = tab ?? (project?.visit_available ? 'visit' : 'discovery');
   const [focusNode, setFocusNode] = useState<{ id: string; source: 'candidate' | 'confirmed'; version: number } | null>(null);
   const [showIntake, setShowIntake] = useState(false);
   const [submittingIntake, setSubmittingIntake] = useState(false);
@@ -126,14 +129,14 @@ function LiveProjectDesk({ id, projects, loading, listError, missingLink, onRetr
   }, []);
 
   useEffect(() => {
-    if (!(draftDirty || interviewDirty || runIntent || synthesisIntent || working || submittingIntake)) return;
+    if (!(visitDirty || draftDirty || interviewDirty || runIntent || synthesisIntent || working || submittingIntake)) return;
     function protect(event: BeforeUnloadEvent) {
       event.preventDefault();
       event.returnValue = '';
     }
     window.addEventListener('beforeunload', protect);
     return () => window.removeEventListener('beforeunload', protect);
-  }, [draftDirty, interviewDirty, runIntent, synthesisIntent, working, submittingIntake]);
+  }, [visitDirty, draftDirty, interviewDirty, runIntent, synthesisIntent, working, submittingIntake]);
 
   useEffect(() => {
     if (!notice) return;
@@ -205,9 +208,9 @@ function LiveProjectDesk({ id, projects, loading, listError, missingLink, onRetr
 
   function confirmLeave() {
     if (locked.current || submittingIntake) return false;
-    if (!draftDirty && !interviewDirty && !runIntent && !synthesisIntent) return true;
+    if (!visitDirty && !draftDirty && !interviewDirty && !runIntent && !synthesisIntent) return true;
     return window.confirm(runIntent || synthesisIntent ? '有运行回执待确认。离开会清除浏览器的恢复信息及未保存编辑。继续吗？'
-      : '当前有未保存的工作稿或访谈编辑。离开并放弃这些编辑？');
+      : '当前有未保存的现场问题、工作稿或访谈编辑。离开并放弃这些编辑？');
   }
 
   async function create(title: string) {
@@ -548,6 +551,9 @@ function LiveProjectDesk({ id, projects, loading, listError, missingLink, onRetr
           {project && <div className="dra-container dra-live-surfaces" hidden={intake}>
             <div className="dra-surface-bar">
               <div className="dra-surface-tabs" role="tablist" aria-label="业务认知与诊断连续工作视图">
+                {project.visit_available && <button type="button" role="tab" id="desk-visit-tab" aria-controls="desk-visit"
+                  aria-selected={activeTab === 'visit'} className={surfaceClass(activeTab, 'visit')}
+                  onClick={() => setActiveTab('visit')}>现场下一问</button>}
                 <button type="button" role="tab" id="desk-discovery-tab" aria-controls="desk-discovery"
                   aria-selected={activeTab === 'discovery'} className={surfaceClass(activeTab, 'discovery')}
                   onClick={() => setActiveTab('discovery')}>
@@ -566,6 +572,11 @@ function LiveProjectDesk({ id, projects, loading, listError, missingLink, onRetr
                 </button>
               </div>
             </div>
+
+            {project.visit_available && <div role="tabpanel" id="desk-visit" aria-labelledby="desk-visit-tab" hidden={activeTab !== 'visit'}>
+              <VisitPanel project={project} busy={busy} onSource={showSource} onDirty={setVisitDirty}
+                onMaterials={() => { setLeftOpen(true); if (compactDesk()) setRightOpen(false); }} />
+            </div>}
 
             <div role="tabpanel" id="desk-discovery" aria-labelledby="desk-discovery-tab" hidden={activeTab !== 'discovery'}>
               <LiveDiscoveryCanvas projectTitle={project.title} destination={project.destination}

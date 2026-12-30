@@ -1,0 +1,86 @@
+.visit {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding-bottom: 32px;
+  overflow-wrap: anywhere;
+  font: 14px/1.55 var(--dra-sans);
+  color: var(--dra-ink);
+  container-type: inline-size;
+}
+.visit :is(h1, p, dl, dd, blockquote) { margin: 0; }
+.visit h1 { font: 650 22px/1.4 var(--dra-serif); }
+.visit header, .visit-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.visit header { justify-content: space-between; }
+.visit :is(header, label, .visit-bar) span, .visit-why { font-size: 12px; color: var(--dra-muted); }
+.visit fieldset, .visit label, .visit-sheet, .visit-records { display: grid; min-width: 0; gap: 12px; }
+.visit fieldset { border: none; padding: 0; margin: 0; }
+.visit label { gap: 5px; }
+.visit label span { font-weight: 600; }
+.visit :is(textarea, select) {
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--dra-border);
+  border-radius: 7px;
+  color: inherit;
+  background: var(--dra-paper);
+  padding: 7px 9px;
+  font: inherit;
+}
+.visit select { font-size: 13px; text-overflow: ellipsis; }
+.visit-bar select { flex: 1 1 140px; }
+.visit textarea { resize: vertical; width: 100%; field-sizing: content; }
+.visit textarea:focus-visible, .visit select:focus-visible { outline: 2px solid var(--dra-indigo); }
+.visit :disabled { opacity: .65; }
+.visit-sheet {
+  background: var(--dra-paper);
+  box-shadow: var(--dra-shadow-paper);
+  padding: 18px;
+  border-radius: 12px;
+  border: 1px solid var(--dra-border);
+}
+.visit-lead, .visit-footer { display: grid; gap: 10px; grid-template-columns: minmax(110px, 25%) 1fr; align-items: start; }
+.visit-lead textarea { color: var(--dra-indigo); font: 600 17px/1.5 var(--dra-serif); }
+.visit :is(details, article, .visit-record) { min-width: 0; }
+.visit summary, .visit-record button {
+  color: var(--dra-indigo);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 550;
+}
+.visit summary:hover, .visit-record button:hover { text-decoration: underline; }
+.visit details[open] > :not(summary), .visit-record dl { margin-top: 8px; }
+.visit-record button { background: none; padding: 0; border: 0; text-align: left; }
+.visit-record dl { display: flex; flex-wrap: wrap; gap: 4px; }
+.visit-record dl div { background: var(--dra-desk); padding: 5px 10px; border-radius: 5px; max-width: 100%; }
+.visit-record dl .diff { background: var(--dra-amber-soft); }
+.visit-record dl .paired { background: var(--dra-indigo-soft); color: var(--dra-indigo); }
+.visit .visit-range { font-size: 13px; }
+.visit .visit-range p { max-height: 100px; overflow: auto; }
+.visit-record dt { color: var(--dra-muted); font-size: 11px; }
+.visit-record dd { font-weight: 550; }
+.visit-record blockquote, .visit-record dl { max-height: 150px; overflow: auto; white-space: pre-wrap; }
+.visit-record blockquote { padding: 8px; border-inline-start: 2px solid var(--dra-border); }
+.visit-records { border-top: 1px solid var(--dra-border); padding-top: 10px; font-size: 13px; }
+.visit-prior, .visit-copy, .visit-return { padding: 12px; border-radius: 8px; background: var(--dra-indigo-soft); }
+.visit-prior { background: var(--dra-amber-soft); }
+.visit :is(.visit-copy,.visit-prior) .dra-btn { margin: 6px 6px 0 0; }
+.visit article { border-top: 1px solid var(--dra-border); padding: 10px 0; }
+@container (max-width: 510px) {
+  .visit-lead, .visit-footer { grid-template-columns: minmax(0,1fr); }
+  .visit-sheet { padding: 12px; }
+  .visit .dra-btn { min-height: 36px; }
+}
+.visit .visit-patch { display: block; padding: 5px 0; }
+.visit .visit-patch input { margin-right: 6px; }
+.visit .visit-patch span { margin-right: 6px; }
+.visit .visit-incoming { background: var(--dra-sage-soft); color: var(--dra-sage); padding: 10px; border-radius: 8px; }
+.visit .visit-incoming button { white-space: normal; }
+.visit [role=alert] { color: #933c21; }
+.visit [role=status] { color: var(--dra-sage); }
+.visit-support { display: grid; gap: 6px; padding: 12px; border-radius: 8px; background: var(--dra-sage-soft); }
+.visit .visit-carry dl { display: block; margin: 8px 0; }
+.visit-carry dl div { display: grid; grid-template-columns: minmax(80px, 26%) 1fr; gap: 8px; padding: 3px 0; }
+.visit-carry dt { font-weight: 600; }
+.visit-carry dd { white-space: pre-wrap; }
+.visit article .visit-bar { margin-top: 6px; }

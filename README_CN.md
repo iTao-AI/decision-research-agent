@@ -6,6 +6,8 @@
 
 [在线导览（Vision Desk）](https://itao-ai.github.io/decision-research-agent/) · [文档地图](docs/README.md) · [最新稳定版 v0.2.2](https://github.com/iTao-AI/decision-research-agent/releases/latest) · [系统架构](docs/architecture.md)
 
+**[只有四分钟，先问谁？](docs/evidence/fieldwork-four-minute-visit.md)**　试点后分拣只花三分钟，店里真的省了人工吗？用当前源码的[本地案头](docs/operations/desk-vision-v4.md#现场下一问)比两行记录，带着自己的问题去现场。收到补件后，你可以只收证据，保留原问。选样、对照和保存都能离线完成。
+
 ![DRA v0.2.2 Vision 案头 — 业务脉络与竞争性解释](examples/fieldwork/vision-desk-tour/assets/discovery.png)
 
 ## 本地案头体验：从零散线索到可控交接

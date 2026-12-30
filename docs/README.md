@@ -7,6 +7,7 @@ draft. The research service supplies source-backed public findings through its
 console, API and first-party Tool Client.
 
 - [Use Vision Desk locally](operations/desk-vision-v4.md)
+- [Pick a case and a question for a four-minute visit](evidence/fieldwork-four-minute-visit.md) (Chinese, current checkout) · [Evidence, scope and the next question](reference/fieldwork-next-question.md)
 - [Browse the online walkthrough](https://itao-ai.github.io/decision-research-agent/)
 - [Fieldwork Business Discovery API](reference/fieldwork-business-discovery.md)
 - [Understand diagnosis, evidence, and authority](architecture.md#opportunity-diagnosis)

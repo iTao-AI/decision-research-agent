@@ -31,6 +31,7 @@ Directory presence does not confer verification or current release authority.
 
 | Artifact | Boundary |
 |---|---|
+| [Fieldwork four-minute visit](fieldwork-four-minute-visit.md) | Local branch observation on synthetic materials. Separates a saved operator choice from two granted native diagnosis runs. |
 | [AI Vision Phase 0](ai-vision-phase0.md) | Local v0.6.1 AIO readback, synthetic controls, two bounded public tasks and the accepted UI workflow. |
 | [AI Vision Research](ai-vision-research.md) | Opt-in privacy, shutdown and isolation, pricing, real AgentLens Jobs and the four-run local duplicate-search contrast on v0.6.1. |
 | [ai-vision-local-rates.json](ai-vision-local-rates.json) | Local weekend price snapshot for the AI Vision diagnostic experiment. Estimates apply only to the documented window. |

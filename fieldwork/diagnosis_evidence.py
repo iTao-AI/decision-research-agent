@@ -1,6 +1,7 @@
 """Local versioned source views and deterministic calculations for Fieldwork."""
 
 import csv
+import json
 from decimal import Decimal, Inexact, localcontext
 from hashlib import sha256
 from io import StringIO
@@ -200,3 +201,37 @@ def source_detail(directory, executable, material, data, anchor, consumer_run_id
                          for column, value in zip(data["columns"], data["rows"][number - 2], strict=True)]
                 return {**result, "row": number, "cells": cells}
     raise FieldworkError("source_not_found", "找不到该版本对应的引用。", 404)
+
+
+class RunReader:
+    """Share read and byte limits. Incidental peers have a smaller, separate allowance."""
+
+    def __init__(self, sources, fetch, authorize, max_reads, max_bytes):
+        self.sources, self.fetch, self.authorize = sources, fetch, authorize
+        self.remaining, self.bytes_left = max_reads, max_bytes
+        self.peers_left, self.peer_bytes = max_reads // 2, max_bytes // 4
+        self.log = []
+        self.details = {}
+
+    def __call__(self, material_id, anchor, *, peer_limit=None):
+        self.authorize()
+        if material_id not in self.sources or not self.remaining:
+            return {"error": "source_denied"}
+        if peer_limit is not None and (not self.peers_left or self.peer_bytes <= 0):
+            return {"error": "source_budget"}
+        try:
+            detail = self.fetch(material_id, anchor)
+        except FieldworkError as error:
+            return {"error": error.code}
+        size = len(json.dumps(detail, ensure_ascii=False, allow_nan=False).encode())
+        if size > self.bytes_left or (peer_limit is not None and size > min(peer_limit, self.peer_bytes)):
+            return {"error": "source_budget"}
+        self.authorize()
+        self.remaining -= 1
+        self.bytes_left -= size
+        if peer_limit is not None:
+            self.peers_left -= 1
+            self.peer_bytes -= size
+        self.log.append({"material_id": material_id, "anchor": anchor})
+        self.details[material_id, anchor] = detail
+        return detail

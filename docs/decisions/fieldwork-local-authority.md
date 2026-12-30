@@ -196,3 +196,30 @@ IDs. Neither generation nor local artifact confirmation performs external
 or formal business actions.
 
 [API and frontend handoff](../reference/fieldwork-business-discovery.md)
+
+## Field visit questions
+
+The [v1 question](../reference/fieldwork-next-question.md) is part of the
+existing native diagnosis proposal. The same restricted harness provides
+bounded comparisons through its source reader. Only complete evidence in
+the final model input can support a citation. The workspace verifies the
+record identity, field set and grant snapshot. It calculates coverage from
+the visible tool receipt, independently of any later operator inspection.
+A still-authorized previous proposal may contribute its case, contrast and
+opening as historical context. Current claims require new reads.
+
+The local visit book uses separate append-only SQLite revisions. The service
+reconstructs each selection and checks its current basis at save and before
+copy. A new source can be compared without changing a choice. Replacement
+retains earlier references and requires selection on the new version.
+Withdrawal hides dependent visit content and blocks new samples from that
+version. A later grant permits a fresh sample without reviving withdrawn
+questions. The existing local operator source reader and draft history
+retain their original authority. A model grant is never required to inspect
+an ordinary local record that has not been withdrawn.
+
+Only the operator saves a question. Their words, rationale, visit
+observations and handout edits never enter a model run automatically.
+The clipboard belongs to the operator. Revocation cannot recall earlier
+copies or content already displayed. Undelivered browser edits require a
+save to survive closing the page.

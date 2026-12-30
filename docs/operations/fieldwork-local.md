@@ -38,6 +38,11 @@ proposals and saved drafts after a restart. Choose an existing project from
 the workbench or reopen its project link. `--mode` selects the Northstar
 analysis path. Diagnosis uses the independent options below.
 
+To prepare a visit, open [the local desk](http://127.0.0.1:7226/desk?view=local)
+on the same service. The first tab **现场下一问** works without a model.
+[Try a synthetic case](desk-vision-v4.md#现场下一问) and review the
+[operator API and native receipt](../reference/fieldwork-next-question.md).
+
 ### Import material and read it back
 
 | Material | What the workspace can read |

@@ -5,6 +5,7 @@ import asyncio
 from collections.abc import Callable, Mapping, Sequence
 from contextvars import Context, ContextVar
 from dataclasses import dataclass, field
+from hashlib import sha256
 import json
 import logging
 import os
@@ -34,6 +35,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, Validation
 
 from agent.deepseek_chat_model import DEEPSEEK_FLASH_MODEL, DeepSeekThinkingChatModel
 from fieldwork.diagnosis_discovery import BusinessDiscovery
+from fieldwork.diagnosis_evidence import RunReader
 
 
 _SKILL = "/skills/opportunity-diagnosis/SKILL.md"
@@ -52,15 +54,44 @@ separate from your own. Use read_source for a decisive passage or row, and calcu
 a decision-driving numeric claim about a CSV column. Cite only exact material_id and anchor
 pairs returned by these tools. Include the sample, units and applicable limits behind measurements.
 In the recommendation, lead with the next decision the owner needs to prepare. Compare viable
-explanations or actions on the evidence that distinguishes them. Name the smallest useful check,
-the role and record needed, and what result would change the choice. Distinguish superseded,
+explanations or actions on the evidence that distinguishes them. Name the smallest useful check
+and what result would change the choice. Distinguish superseded,
 disputed, missing and uninspected evidence when it matters. On follow-up,
 say what changes and what still holds, which source supports the change, and what should be
 retained in the human draft. A suggested action, an observed status and an authorization have
 different meanings. The owner makes formal decisions and controls their text.
-Submit the result with the DiagnosisProposal tool. Use public_question only when public research
-could alter the choice. It is a private suggestion for the owner to review. Phrase it with public
-methods or scenarios, leaving out private details, source text, and project identifiers.
+In the first round also read the relevant CSV with read_source. Its first row request
+includes bounded same-version peers. Inspect cells together, even if the first example
+looks ordinary. Compare a documented correction or exception to another row when possible.
+A calculation is never a whole-row read. Ask for more anchors when needed.
+Submit the result with the DiagnosisProposal tool. Keep the evidence analysis in rationale.
+When timing matters, separate a write from visibility, an actual read, the resulting
+action and later corrections. Never infer a read from a final status, matching
+counts or a successful outcome. These are checks for you, never a script for the visitor.
+
+Include next_question. Respect the owner's time and access. Anchor case in one
+event supported by inspected evidence. Pick the unknown that would change the
+next action, then one person close to that step. Write opening as one short
+question in their everyday words (about 30 Chinese characters or a similar length).
+If an accessible original can settle that unknown, ask them to point out the
+decisive detail. Otherwise use the record to identify the event and ask what
+they experienced firsthand at that step or what changed, if anything.
+Explain the choice and contrast in rationale. For comparison use a different
+visible record if available, otherwise null. Cite only returned anchors, including
+peers. Leave other people and further checks to gap or test.
+
+Before submitting, try to answer opening from the evidence you actually read.
+If the answer fits both explanations, ask what would distinguish them. A written
+claim may still leave authenticity or what was visible at the time in doubt.
+Test two plausible answers to opening against stop_condition. If they lead to
+the same next step for the owner, change the question or whom you ask.
+
+Treat the earlier next_question as a past suggestion. Read its case again before citing it.
+Do not claim prevalence, full coverage or authorization. If a later note makes two
+columns dependent, seek independent support and keep the old record. Use public_question
+only when public research could alter the choice. It is a private suggestion for the owner to
+review. Phrase it with public methods or scenarios, leaving out private details, source
+text, and project identifiers.
 """.strip()
 
 _DISCOVERY_PROMPT = """
@@ -157,6 +188,28 @@ class _Citation(BaseModel):
     anchor: _ReferencePart
 
 
+_ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=360)]
+
+
+class FieldQuestion(BaseModel):
+    """A proposed test, with a case and optional contrast from visible, non-aggregate evidence."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    case: _Citation
+    comparison: _Citation | None = None
+    role: _ShortText = Field(description=(
+        "Choose one person by their documented part in the event or describe whom to locate. "
+        "Do not guess who noticed a problem or how."))
+    opening: _ShortText = Field(description=(
+        "Say one short question verbatim to that person about this event. Ask for a decisive "
+        "detail in an available original or a firsthand account of one step. No checklist."))
+    alternative: _ShortText = Field(description="The strongest other explanation for this same observation.")
+    stop_condition: _ShortText = Field(description="Which answer to opening would change or stop the action, and how?")
+    keep: _ShortText = Field(description="What still protects the outcome or remains useful, with its basis.")
+    gap: _ShortText = Field(description="Remaining uncertainties, how to verify any account and whom to ask later.")
+
+
 class DiagnosisProposal(BaseModel):
     """Diagnostic recommendation for the human-owned working draft."""
 
@@ -169,6 +222,7 @@ class DiagnosisProposal(BaseModel):
     change_notes: _BoundedText
     citations: list[_Citation] = Field(min_length=1, max_length=40)
     public_question: _PublicQuestion | None
+    next_question: FieldQuestion | None = None
 
 
 @dataclass(repr=False)
@@ -178,6 +232,8 @@ class _RunContext:
     calculate: Callable[[str, str, str], dict]
     check_access: Callable[[], None]
     visible_citations: frozenset[tuple[str, str]] = frozenset()
+    expand_rows: bool = False
+    expanded: set[str] = field(default_factory=set)
     tool_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     model_calls: int = 0
     tool_calls: int = 0
@@ -231,10 +287,7 @@ class _DiagnosisPolicy(AgentMiddleware):
         # Native structured output can finish alongside new tool calls.
         # Use the evidence already present in this request before submission.
         context.visible_citations = frozenset(
-            (message.artifact["material_id"], message.artifact["anchor"])
-            for message in request.messages
-            if isinstance(message, ToolMessage) and message.name in {"read_source", "calculate"}
-            and message.status == "success" and isinstance(message.artifact, dict)
+            pair for message in request.messages for pair in _visible_evidence(message)
         )
         context.model_calls += 1
         token = _CURRENT_SEND.set(context)
@@ -264,6 +317,16 @@ class _DiagnosisPolicy(AgentMiddleware):
             return await handler(request)
 
 
+def _visible_evidence(message):
+    # A tool artifact alone is insufficient if middleware replaced its content.
+    if (isinstance(message, ToolMessage) and message.name in {"read_source", "calculate"}
+            and message.status == "success" and isinstance(message.artifact, dict)
+            and isinstance(message.content, str)
+            and message.artifact.get("digest") == sha256(message.content.encode()).hexdigest()):
+        return message.artifact["locators"]
+    return ()
+
+
 def _evidence_return(result: dict, material_id: str, anchor: str | None = None) -> tuple[str, dict | None]:
     if isinstance(result, dict) and result.get("error"):
         return "The authorized source or calculation is currently unavailable.", None
@@ -276,15 +339,18 @@ def _evidence_return(result: dict, material_id: str, anchor: str | None = None) 
         or (anchor is not None and anchor != result_anchor)
     ):
         raise DiagnosisFailure("diagnosis_source_contract_invalid")
-    return json.dumps(result, ensure_ascii=False, allow_nan=False), {
-        "material_id": material_id,
-        "anchor": result_anchor,
-    }
+    content = json.dumps(result, ensure_ascii=False, allow_nan=False)
+    locators = [(material_id, result_anchor)]
+    for peer in result.get("peers", []):
+        if peer.get("material_id") != material_id or not peer.get("cells"):
+            raise DiagnosisFailure("diagnosis_source_contract_invalid")
+        locators.append((material_id, peer["anchor"]))
+    return content, {"locators": locators, "digest": sha256(content.encode()).hexdigest()}
 
 
 @tool(response_format="content_and_artifact")
-def read_source(material_id: str, anchor: str, runtime: ToolRuntime[_RunContext]):
-    """Open a precise passage, PDF page, or CSV row by its authorized material ID and anchor."""
+def read_source(material_id: str, anchor: str, runtime: ToolRuntime[_RunContext], include_peers: bool = True):
+    """Read a passage, page or row. First diagnosis CSV read can include up to 11 more rows as peers."""
     context = runtime.context
     source = context.sources.get(material_id)
     if source is None or anchor not in source["anchors"]:
@@ -295,7 +361,27 @@ def read_source(material_id: str, anchor: str, runtime: ToolRuntime[_RunContext]
             status="error",
         ), None
     context.authorize()
-    return _evidence_return(context.read_source(material_id, anchor), material_id, anchor)
+    result = context.read_source(material_id, anchor)
+    if (context.expand_rows and include_peers and source["kind"] == "csv"
+            and result.get("cells") and material_id not in context.expanded):
+        context.expanded.add(material_id)
+        peers = []
+        size = len(json.dumps(result, ensure_ascii=False).encode())
+        for other in source["anchors"]:
+            if other == anchor:
+                continue
+            if size >= 16_384 or len(peers) == 11:
+                break
+            if not isinstance(context.read_source, RunReader):
+                break
+            peer = context.read_source(material_id, other, peer_limit=16_384 - size)
+            if not peer.get("cells") or peer.get("anchor") != other or peer.get("version") != result.get("version"):
+                break
+            size += len(json.dumps(peer, ensure_ascii=False).encode())
+            if size <= 16_384:
+                peers.append(peer)
+        result = {**result, "peers": peers, "total_rows": len(source["anchors"])}
+    return _evidence_return(result, material_id, anchor)
 
 
 @tool(response_format="content_and_artifact")
@@ -459,6 +545,7 @@ class DiagnosisRunner:
         manifest = [{key: item[key] for key in fields if key in item} for item in sources]
         context = _RunContext(
             sources={item["id"]: item for item in manifest},
+            expand_rows=schema is DiagnosisProposal,
             read_source=read_source,
             calculate=calculate,
             check_access=check_access,
@@ -499,6 +586,8 @@ class DiagnosisRunner:
                     raise DiagnosisFailure("diagnosis_citation_missing")
         else:
             locators = {(item.material_id, item.anchor) for item in proposal.citations}
+            if question := proposal.next_question:
+                locators.update((ref.material_id, ref.anchor) for ref in (question.case, question.comparison) if ref)
         if not locators <= context.visible_citations:
             raise DiagnosisFailure("diagnosis_citation_unobserved")
         return {

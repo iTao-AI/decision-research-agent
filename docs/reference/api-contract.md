@@ -69,6 +69,11 @@ local origin. See the [operator workflow](../operations/fieldwork-local.md#start
   original keyed create only on explicit retry and after checking the question
   against current private project data.
 
+The [visit question contract](fieldwork-next-question.md) covers the optional
+versioned `next_question` on native proposals, visible evidence coverage,
+and the local `/projects/{project}/visit` routes for selecting, comparing,
+saving and checking an operator's question.
+
 ## Run Execution
 
 ### GET /api/runs/creation/receipt

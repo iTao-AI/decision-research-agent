@@ -48,6 +48,12 @@ saved draft and research association without starting a new run.
 [Harness and grant tests](../tests/test_fieldwork_diagnosis_runtime.py) ·
 [Native Research and recovery tests](../tests/integration/test_fieldwork_diagnosis_research.py)
 
+The [visit book](reference/fieldwork-next-question.md) stores the operator's
+field questions apart from the draft. It uses the same immutable evidence
+readers for offline comparison and rechecks the selected materials on save.
+Native diagnosis can return a question with a case, contrast and coverage
+based only on evidence visible at submission.
+
 The Vision Desk live route `/desk?view=local` uses this same project,
 authorization, evidence, run, Research and draft authority. The fictional
 `/desk` scenario uses its own in-browser state. A second private harness

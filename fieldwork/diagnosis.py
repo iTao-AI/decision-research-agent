@@ -16,10 +16,12 @@ from fieldwork.diagnosis_discovery import (
     check_revision, parse_bundle, read_revision, revision_number, world_diff,
 )
 from fieldwork.diagnosis_evidence import (
-    MAX_TEXT_BYTES, anchors, calculation_anchor, parse_material, pdf_material, source_detail, validated_text,
+    MAX_TEXT_BYTES, RunReader, anchors, calculation_anchor, parse_material, pdf_material, source_detail, validated_text,
 )
+from fieldwork.field_questions import FIELDS, check_scope, native_question
 from fieldwork.service import FieldworkError
 from fieldwork.store import json_text
+from fieldwork.visits import VISIT_SCHEMA, VisitBook
 
 
 _SCHEMA = """
@@ -116,7 +118,8 @@ class DiagnosisWorkspace:
         self.path = self.directory / "workspace.sqlite"
         self.path.touch(mode=0o600, exist_ok=True)
         with self._connect(write=True) as db:
-            db.executescript(_SCHEMA + DISCOVERY_SCHEMA)
+            db.executescript(_SCHEMA + DISCOVERY_SCHEMA + VISIT_SCHEMA)
+        self.visits = VisitBook(self)
 
     @contextmanager
     def _connect(self, *, write=False):
@@ -244,15 +247,36 @@ class DiagnosisWorkspace:
                 "grant_destination": row["destination"] if row["grant_id"] else None,
                 "historical_grants": historical is not None}
 
+    def _proposal_view(self, db, run):
+        basis = json.loads(run["basis"])
+        proposal = json.loads(run["proposal"])
+        proposal["draft_in_model_context"] = basis["allow_draft"]
+        if proposal.get("next_question") and not self._question_current(db, run, basis):
+            proposal["next_question"] = None
+        return proposal
+
+    def _question_current(self, db, run, basis):
+        # Host readback may intentionally reopen without a model configured.
+        destination = run["destination"]
+        if self.destination is not None and self.destination != destination:
+            return False
+        for key, grant in basis["materials"].items():
+            row = self._material(db, run["project"], key)
+            if (row["grant_id"] != grant or row["destination"] != destination
+                    or bool(row["active"]) != (key in basis["active_materials"])):
+                return False
+        return all(self._draft_permission(db, run["project"], key, grant, destination)
+                   for key, grant in basis["draft_access"].items())
+
     def view(self, project):
         with self._connect() as db:
             info, materials, runs = self._context(db, project)
             proposals = [
-                {**json.loads(run["proposal"]), "draft_in_model_context": json.loads(run["basis"])["allow_draft"]}
+                self._proposal_view(db, run)
                 for run in runs if run["status"] == "ready"
             ]
             return {"id": project, "title": info["title"], "destination": self.destination,
-                    "pdf_available": self.mke is not None,
+                    "pdf_available": self.mke is not None, "visit_available": True,
                     "materials": [_material_view(row, self.destination) for row in materials],
                     "draft": self._draft_view(db, self._draft(db, project, info["head"])),
                     "latest_proposal": next(iter(proposals), None), "proposals": proposals,
@@ -417,6 +441,9 @@ class DiagnosisWorkspace:
                 db.execute("UPDATE diagnosis_material SET destination=?,grant_id=? WHERE id=?",
                            (destination, _id(), identity))
             if not allowed:
+                if row["grant_id"]:
+                    db.execute("""INSERT INTO diagnosis_visit_withdrawal(material,generation) VALUES(?,1)
+                                  ON CONFLICT(material) DO UPDATE SET generation=generation+1""", (identity,))
                 db.execute("UPDATE diagnosis_material SET destination=NULL,grant_id=NULL WHERE id=?", (identity,))
                 affected = db.execute(
                     "SELECT id,sources FROM diagnosis_draft WHERE project=? AND grant_id IS NOT NULL", (project,),
@@ -633,13 +660,12 @@ class DiagnosisWorkspace:
         if public_question is not None:
             public_question = validated_text(public_question, "建议研究问题", 4096).strip()
         usage = output.get("runtime")
-        return {**checked, "citations": citations, "public_question": public_question,
+        return {**checked, "citations": list(citations), "public_question": public_question,
+                "next_question": output.get("next_question"),
                 "runtime": {field: usage[field] for field in _USAGE_FIELDS
                             if isinstance(usage, dict) and type(usage.get(field)) is int and usage[field] >= 0}}
 
     async def execute(self, project, identity, *, discovery=False):
-        read_log = []
-        tool_bytes = 0
         try:
             with self._connect() as db:
                 run = self._run(db, project, identity, discovery=discovery)
@@ -657,28 +683,19 @@ class DiagnosisWorkspace:
                     earlier = self._run(db, project, basis["prior"], discovery=discovery)
                     prior = json.loads(earlier["proposal"])
                     fields = ("world_model", "interview_kit") if discovery else (*_PROPOSAL_FIELDS, "citations")
+                    history = prior.get("next_question")
                     prior = {key: prior[key] for key in fields}
+                    if history and not discovery and self._question_current(db, earlier, json.loads(earlier["basis"])):
+                        prior["next_question"] = {key: history[key] for key in ("case", "comparison", "opening")}
 
             def check_access():
                 with self._connect() as db:
                     self._assert_access(db, project, self._run(db, project, identity, discovery=discovery), basis)
 
-            def read_source(material_id, anchor):
-                nonlocal tool_bytes
-                check_access()
-                if material_id not in materials or len(read_log) >= MAX_RUN_READS:
-                    return {"error": "source_denied"}
-                try:
-                    detail = self.source(project, material_id, anchor, consumer_run_id=identity)
-                except FieldworkError as error:
-                    return {"error": error.code}
-                size = len(json_text(detail).encode())
-                if tool_bytes + size > _MAX_RUN_RESPONSE_BYTES:
-                    return {"error": "source_budget"}
-                check_access()
-                tool_bytes += size
-                read_log.append({"material_id": material_id, "anchor": anchor})
-                return detail
+            read_source = RunReader(
+                materials, lambda mid, anchor: self.source(project, mid, anchor, consumer_run_id=identity),
+                check_access, MAX_RUN_READS, _MAX_RUN_RESPONSE_BYTES,
+            )
 
             def calculate(material_id, column, operation):
                 check_access()
@@ -696,11 +713,13 @@ class DiagnosisWorkspace:
                 result = await self.runner.synthesize(run["question"], manifests, prior, **tools)
             else:
                 result = await self.runner.run(run["question"], manifests, human, prior, **tools)
+            read_log = read_source.log
             if isinstance(result, dict) and "observed_citations" in result:
                 observed = {(ref["material_id"], ref["anchor"]) for ref in result["observed_citations"]}
                 read_log = [ref for ref in read_log if (ref["material_id"], ref["anchor"]) in observed]
             proposal = self._check_discovery(result, read_log) if discovery else self._check_proposal(result, read_log)
-            self._finish(project, identity, basis, proposal, read_log, manifests, discovery=discovery, prior=prior)
+            self._finish(project, identity, basis, proposal, read_log, manifests, read_source.details,
+                         discovery=discovery, prior=prior)
         except Exception as error:
             # External/tool errors can contain private text, request data, or local paths.
             from fieldwork.diagnosis_runtime import DiagnosisFailure
@@ -737,7 +756,7 @@ class DiagnosisWorkspace:
                 "runtime": {key: usage[key] for key in _USAGE_FIELDS
                             if isinstance(usage, dict) and type(usage.get(key)) is int and usage[key] >= 0}}
 
-    def _finish(self, project, identity, basis, proposal, read_log, manifests, *, discovery, prior):
+    def _finish(self, project, identity, basis, proposal, read_log, manifests, details, *, discovery, prior):
         read_count = {}
         for ref in read_log:
             read_count.setdefault(ref["material_id"], set()).add(ref["anchor"])
@@ -763,7 +782,16 @@ class DiagnosisWorkspace:
                           "omitted": omitted,
                           "diff": world_diff(previous["world_model"] if previous else None, proposal["world_model"])}
             else:
-                result = {**proposal, "id": identity, "question": run["question"], "destination": self.destination,
+                question = native_question(project, identity, basis["prior"], proposal.pop("next_question"),
+                                           proposal["citations"], manifests, read_count)
+                statements = [proposal[key] for key in _PROPOSAL_FIELDS]
+                if question:
+                    statements.extend(question[key] for key in FIELDS)
+                check_scope("\n".join(statements), manifests, read_count, details, question, proposal)
+                if question and not self._question_current(db, run, basis):
+                    raise _conflict("样本版本已变化。")
+                result = {**proposal, "next_question": question,
+                          "id": identity, "question": run["question"], "destination": self.destination,
                           "draft_revision": basis["draft"], "previous_proposal_id": basis["prior"],
                           "source_material_ids": basis["order"], "read_log": read_log, "omitted": omitted}
             db.execute(f"UPDATE {table} SET proposal=?,status='ready' WHERE id=? AND status='running'",

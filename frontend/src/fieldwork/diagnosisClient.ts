@@ -17,7 +17,29 @@ export type Source = Citation & { title: string } & (
   | { kind: "csv"; operation: string; column: string; value: number | string; sample_size: number; total_rows: number; rounded?: boolean;
       rows: { anchor: string; row: number; value: number | string }[]; empty_rows: number | number[] }
 );
+export type VisitWords = Record<"role" | "opening" | "alternative" | "stop_condition" | "keep" | "gap", string>;
+type Locator = Citation & { version: number };
+export type VisitQuestion = VisitWords & {
+  origin: "local" | "model" | "inspection"; run_id: string | null;
+  case: Locator; comparison: Locator | null; supplement?: Locator | null; limit: string;
+  local_coverage?: VisitQuestion['coverage'];
+  coverage: { material_id: string; version: number; kind: string; columns: string[]; total: number;
+    inspected: string[]; calculations: string[] }[];
+};
+export type Selection = Record<string, string>;
+export type VisitEdit = {
+  words: VisitWords; scope: string; reason: string; observation: string; decision: "needed" | "deferred" | "cancelled" | "declined";
+};
+export type VisitNote = VisitQuestion & Omit<VisitEdit, "words"> & { revision: number; selection: Selection };
+export type VisitPage = {
+  revision: string; selection: Selection; suggestion: VisitQuestion | null; model: VisitQuestion | null;
+  pair?: { comparable: string[]; different: string[]; excluded: string[] };
+  why: string; records: (Source & { version: number })[]; options: { label: string; anchor: string }[];
+  history: (VisitNote | { hidden: true; revision: number })[]; available: string[]; current: VisitNote | null;
+  changed: boolean; serial: number; incoming: string[];
+};
 export type Proposal = {
+  next_question?: VisitQuestion | null;
   id: string; recommendation: string; rationale: string; alternatives: string; test: string; change_notes: string;
   citations: Citation[]; public_question: string | null; read_log: Citation[];
   omitted: { material_id?: string; title?: string; reason: string; count?: number }[];
@@ -31,6 +53,7 @@ export type Draft = {
 export type DraftSummary = { revision: string; preview: string };
 export type Run = { id: string; status: string; error?: string | null; question?: string };
 export type Project = ProjectSummary & {
+  visit_available?: boolean;
   materials: Material[]; draft: Draft; latest_proposal: Proposal | null; proposals: Proposal[]; runs: Run[];
   destination: string | null; research_destination: string | null; pdf_available: boolean;
 };
@@ -78,6 +101,16 @@ export const diagnosisApi = {
   projects: (signal?: AbortSignal) => request<ProjectIndex>("/projects", { signal }),
   create: (title: string) => send<Project>("POST", "/projects", { title }),
   project: (id: string, signal?: AbortSignal) => request<Project>(projectPath(id), { signal }),
+  visit: (id: string, selection: Selection, signal?: AbortSignal) => {
+    const query = new URLSearchParams(selection).toString();
+    return request<VisitPage>(projectPath(id) + "/visit" + (query ? "?" + query : ""), { signal });
+  },
+  saveVisit: (id: string, body: VisitEdit & { key: string; revision: string; selection: Selection }) =>
+    send<{ revision: number }>("PUT", projectPath(id) + "/visit", body),
+  previewVisit: (id: string, { revision, selection }: VisitPage, observation: string) =>
+    send<VisitWords>("POST", projectPath(id) + "/visit/preview", { revision, selection, observation }),
+  checkVisit: (id: string, { revision, selection }: VisitPage) =>
+    send<{ revision: string }>("POST", projectPath(id) + "/visit/check", { revision, selection }),
   material: (id: string, payload: { title: string; kind: "text" | "csv"; content: string; replaces?: string }) =>
     send("POST", `${projectPath(id)}/materials`, payload),
   pdf: (id: string, file: File, title: string, replaces: string) => {

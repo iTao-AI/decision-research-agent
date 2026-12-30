@@ -689,3 +689,126 @@ async def test_model_output_exhaustion_surfaces_its_own_diagnosis_failure():
     with pytest.raises(DiagnosisFailure, match="^diagnosis_output_limit$"):
         await runner.run("Diagnose", SOURCES, **options())
     assert model.rounds == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("pending,expected", [
+    ({"W2", "W3", "W4"}, "row-3"),
+    ({"W3", "W4"}, "row-4"),
+    ({"W1", "W3", "W4"}, "row-2"),
+    (set(), "row-3"),
+])
+async def test_native_visit_uses_actual_rows_in_two_calls(tmp_path, pending, expected):
+    from fieldwork.diagnosis import DiagnosisWorkspace
+    from fieldwork.diagnosis_runtime import DiagnosisRunner
+
+    def read(messages):
+        assert "next_question" in messages[0].text
+        assert "off limits" not in messages[-1].text
+        return AIMessage(content="", tool_calls=[
+            call("read_file", {"file_path": SKILL}, "method"),
+            call("read_source", {"material_id": mid, "anchor": "row-2"}, "sample"),
+            call("calculate", {"material_id": mid, "column": "removed", "operation": "count"}, "total"),
+        ])
+
+    def submit(messages):
+        results = {m.name: json.loads(m.text) for m in messages if m.type == "tool" and m.name != "read_file"}
+        sample = results["read_source"]
+        rows = [sample, *sample["peers"]]
+        assert len(rows) == 4
+        assert float(results["calculate"]["value"]) == 4
+        selected = next((row for row in rows if row["cells"][1]["value"] == "pending"), None)
+        case = {"material_id": mid, "anchor": (selected or rows[1])["anchor"]}
+        other = {"material_id": mid, "anchor": rows[-1 if case["anchor"] == "row-2" else 0]["anchor"]}
+        final = proposal([case])
+        final.tool_calls[0]["args"]["next_question"] = {
+            "case": case, "comparison": other,
+            "role": "验收员" if selected else "保管员",
+            "opening": "能回放验收第一次可见的时间吗？" if selected else "当时按什么划除，何时划的？",
+            "alternative": "人工补救", "keep": "保留手工复核",
+            "stop_condition": "未见当次读取就暂停", "gap": "收班记录不能说明当时读到什么",
+        }
+        return final
+
+    model = ScriptedModel(steps=[read, submit])
+    runner = DiagnosisRunner(model, destination="local:scripted", model_limit=2, tool_limit=60)
+    ws = DiagnosisWorkspace(tmp_path, runner=runner)
+    project = ws.create("Visit")["id"]
+    ws.intake(project, "off limits", "text", "not selected", None)
+    body = "removed,inspection,code\n" + "\n".join(
+        f"{'no' if key == 'W1' else 'yes'},{'pending' if key in pending else 'pass'},{key}"
+        for key in ("W1", "W2", "W3", "W4"))
+    mid = ws.intake(project, "Returns", "csv", body, None)["id"]
+    ws.material_grant(project, mid, runner.destination, True)
+    run = ws.start(project, "first", "哪一笔？", runner.destination)
+    await ws.execute(project, run.id)
+    saved = DiagnosisWorkspace(tmp_path).view(project)["latest_proposal"]
+    assert saved, ws.view(project)["runs"]
+    question = saved["next_question"]
+    assert question["case"] == {"material_id": mid, "anchor": expected, "version": 1}
+    assert question["origin"] == "model" and question["version"] == 1
+    assert question["role"] == ("验收员" if pending else "保管员")
+    assert question["run_id"] == run.id and question["project_id"] == project
+    assert question["coverage"] == [{"material_id": mid, "version": 1, "kind": "csv", "total": 4,
+                                     "columns": ["removed", "inspection", "code"],
+                                     "inspected": ["row-2", "row-3", "row-4", "row-5"],
+                                     "calculations": ["calc-count-0"]}]
+    assert len(saved["read_log"]) == 5 and len(saved["citations"]) == 2
+    for ref in (question["case"], question["comparison"]):
+        locator = {key: ref[key] for key in ("material_id", "anchor")}
+        assert locator in saved["citations"]
+        assert ws.source(project, mid, ref["anchor"])["version"] == ref["version"]
+    ws.material_grant(project, mid, runner.destination, False)
+    ws.material_grant(project, mid, runner.destination, True)
+    assert not ws.view(project)["latest_proposal"].get("next_question")
+    await runner.aclose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("overreach", ["", "reference", "aggregate", "prose", "scope"])
+async def test_count_is_not_inspection_and_invented_case_is_rejected(tmp_path, overreach):
+    from fieldwork.diagnosis import DiagnosisWorkspace
+    from fieldwork.diagnosis_runtime import DiagnosisRunner
+
+    def read(_):
+        return AIMessage(content="", tool_calls=[
+            call("read_source", {**first, "include_peers": False}, "one"),
+            call("calculate", {"material_id": mid, "column": "excluded", "operation": "count"}, "total"),
+        ])
+
+    def submit(messages):
+        assert not json.loads(messages[-2].text).get("peers")
+        final = proposal([first])
+        args = final.tool_calls[0]["args"]
+        if overreach in ("reference", "aggregate"):
+            args["next_question"] = {
+                "case": {**first, "anchor": "row-4" if overreach == "reference" else "calc-count-1"},
+                "role": "值班人", "opening": "如何放行？", "alternative": "人工操作",
+                "gap": "当时实读", "stop_condition": "没有日志，先停", "keep": "核查",
+            }
+        if overreach == "prose":
+            args["rationale"] = "row-4 证明都检查过了。"
+        if overreach == "scope":
+            args["rationale"] = "已读完整张表，所有行均已核实。"
+        return final
+
+    runner = DiagnosisRunner(ScriptedModel(steps=[read, submit]), destination="local:test")
+    ws = DiagnosisWorkspace(tmp_path, runner=runner)
+    project = ws.create("Read scope")["id"]
+    mid = ws.intake(project, "Visits", "csv", "id,excluded\nA,no\nB,yes\nC,yes", None)["id"]
+    first = {"material_id": mid, "anchor": "row-2"}
+    ws.material_grant(project, mid, runner.destination, True)
+    run = ws.start(project, "once", "inspect", runner.destination)
+    await ws.execute(project, run.id)
+    state = ws.view(project)
+    if overreach:
+        assert state["runs"][0]["status"] == "failed"
+    else:
+        question = state["latest_proposal"]["next_question"]
+        assert question["origin"] == "inspection"
+        assert "原始凭据" in question["opening"]
+        assert "现行人工复核" not in question["keep"]
+        assert question["coverage"][0]["inspected"] == ["row-2"]
+        assert question["coverage"][0]["calculations"] == ["calc-count-1"]
+        assert question["comparison"] is None
+    await runner.aclose()

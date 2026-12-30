@@ -6,6 +6,8 @@ English | [中文](README_CN.md)
 
 [Online Walkthrough (Vision Desk)](https://itao-ai.github.io/decision-research-agent/) · [Documentation Map](docs/README.md) · [Latest Release v0.2.2](https://github.com/iTao-AI/decision-research-agent/releases/latest) · [Architecture](docs/architecture.md)
 
+**[Choose a question for a four-minute visit](docs/evidence/fieldwork-four-minute-visit.md)** (Chinese). A new tool cut sorting time. Did it save the shop any work? In the current checkout, [open the local desk](docs/operations/desk-vision-v4.md), compare two rows and save your own question. You can attach a later record without changing that question. These steps work offline.
+
 ![DRA v0.2.2 Vision Desk — Business Discovery and Competing Explanations](examples/fieldwork/vision-desk-tour/assets/discovery.png)
 
 ## Local Desk Workflow: From Field Notes to Governed Handoff

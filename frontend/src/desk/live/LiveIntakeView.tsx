@@ -89,7 +89,7 @@ export function LiveIntakeView({ onIntakeComplete, onCancel, onSubmittingChange 
           把零散业务记录放到案头上
         </h1>
         <p style={{ margin: 0, fontSize: 13.5, color: 'var(--dra-muted)', maxWidth: 540, lineHeight: 1.65 }}>
-          收件后可回读每份材料，选择哪些版本可以用于生成业务脉络和访谈提纲。
+          贴一段现场原话，或加一张 CSV。先挑一笔值得追问的记录，改好第一句带走。材料默认留在本机。
         </p>
       </div>
 

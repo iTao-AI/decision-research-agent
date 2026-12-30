@@ -27,4 +27,17 @@ Choose the smallest feasible check that distinguishes the leading explanations o
 
 Lead with the proposed choice and why it outranks the viable alternatives. Attach the evidence, material uncertainty, and decision rule at the level of detail the owner needs to act. Match the language and format of the project. Use a compact handoff that makes the next action and decision boundary easy to find.
 
+### Choose the first encounter for DiagnosisProposal
+
+Hold the inspected record fixed. Could the work have unfolded in two ways that call for
+different actions? Ask about that difference. A record may only identify the occasion.
+In that case ask about one step the person experienced, without assuming another record
+exists. If an original can resolve the uncertainty, respect limits on access and handling.
+
+Fixing a problem or reviewing a record later does not establish who noticed the problem
+or how. When the evidence identifies the person who caught it, their first clue may
+reveal a safeguard worth keeping. If the clue is known, check whether the proposed
+change could use it. Let the person say there was no change, someone else acted or
+they saw nothing. Treat their account as a lead to verify.
+
 When a new record arrives, compare it with the cited versions and current human-edited draft. Identify which claim, assumption, or test changes and why, or say that the recommendation still holds. Propose a limited edit with new citations and preserve the owner's unrelated wording, decisions, and open questions. If the new evidence conflicts with an edited passage or an existing decision, surface the specific conflict for its owner and retain the draft and both source versions.
